@@ -98,6 +98,7 @@ class PlantFrameProcessor(VideoProcessorBase):
         self._latest_frame = None
         self._frame_id = 0
         self._last_encode_time = 0.0
+        self._resolution = "Waiting for camera"
 
     def recv(self, frame):
         try:
@@ -105,7 +106,9 @@ class PlantFrameProcessor(VideoProcessorBase):
             if now - self._last_encode_time < 1.0:
                 return frame
 
-            image = Image.fromarray(frame.to_ndarray(format="rgb24"))
+            frame_array = frame.to_ndarray(format="rgb24")
+            self._resolution = f"{frame_array.shape[1]} x {frame_array.shape[0]}"
+            image = Image.fromarray(frame_array)
             image.thumbnail((1600, 1600))
             buffer = BytesIO()
             image.save(buffer, format="JPEG", quality=88)
@@ -168,6 +171,8 @@ def render_live_scanner(gemini_generate):
         return
 
     processor_for_id = ctx.video_processor
+    if processor_for_id is not None:
+        st.caption(f"Incoming camera resolution: {processor_for_id._resolution}")
     if st.button("Identify Plant with Pl@ntNet", key="agro_plantnet_identify"):
         if processor_for_id is None:
             st.warning("The camera processor is not ready yet.")
