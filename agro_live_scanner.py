@@ -99,10 +99,21 @@ class PlantFrameProcessor(VideoProcessorBase):
         self._frame_id = 0
         self._last_encode_time = 0.0
         self._resolution = "Waiting for camera"
+        self._fps_window_start = monotonic()
+        self._fps_frame_count = 0
+        self._incoming_fps = 0.0
 
     def recv(self, frame):
         try:
             now = monotonic()
+            self._resolution = f"{frame.width} x {frame.height}"
+            self._fps_frame_count += 1
+            elapsed = now - self._fps_window_start
+            if elapsed >= 1.0:
+                self._incoming_fps = self._fps_frame_count / elapsed
+                self._fps_frame_count = 0
+                self._fps_window_start = now
+
             if now - self._last_encode_time < 1.0:
                 return frame
 
@@ -170,9 +181,19 @@ def render_live_scanner(gemini_generate):
         st.info("Start the camera to begin automatic plant observation.")
         return
 
+    @st.fragment(run_every="1s")
+    def camera_diagnostics():
+        diagnostic_processor = ctx.video_processor
+        if diagnostic_processor is None:
+            st.caption("Camera diagnostics: waiting for processor...")
+        else:
+            st.caption(
+                f"Incoming camera: {diagnostic_processor._resolution} | "
+                f"{diagnostic_processor._incoming_fps:.1f} FPS"
+            )
+
+    camera_diagnostics()
     processor_for_id = ctx.video_processor
-    if processor_for_id is not None:
-        st.caption(f"Incoming camera resolution: {processor_for_id._resolution}")
     if st.button("Identify Plant with Pl@ntNet", key="agro_plantnet_identify"):
         if processor_for_id is None:
             st.warning("The camera processor is not ready yet.")
