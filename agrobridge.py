@@ -271,7 +271,7 @@ p, label, [data-testid="stCaptionContainer"] { color:#526458; }
                 if photo_source == "Upload an existing photo":
                     image_input = st.file_uploader("Upload a leaf photograph", type=["jpg", "jpeg", "png", "webp", "jfif"], key="agro_leaf_upload")
                 else:
-                    image_input = st.camera_input("Take a leaf photograph", key="agro_camera")
+                    image_input = st.camera_input("Take a leaf photograph", key="agro_camera", resolution="1080p")
                 if image_input:
                     st.image(image_input, caption="Leaf image for assessment", use_container_width=True)
 

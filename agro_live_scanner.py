@@ -106,9 +106,9 @@ class PlantFrameProcessor(VideoProcessorBase):
                 return frame
 
             image = Image.fromarray(frame.to_ndarray(format="rgb24"))
-            image.thumbnail((960, 960))
+            image.thumbnail((1600, 1600))
             buffer = BytesIO()
-            image.save(buffer, format="JPEG", quality=65)
+            image.save(buffer, format="JPEG", quality=88)
             encoded = buffer.getvalue()
 
             with self._lock:
@@ -157,7 +157,7 @@ def render_live_scanner(gemini_generate):
         key="agro_live_scanner_webrtc",
         mode=WebRtcMode.SENDRECV,
         video_processor_factory=PlantFrameProcessor,
-        media_stream_constraints={"video": True, "audio": False},
+        media_stream_constraints={"video": {"facingMode": {"ideal": "environment"}, "width": {"ideal": 1280}, "height": {"ideal": 720}, "frameRate": {"ideal": 24, "max": 30}}, "audio": False},
         async_processing=True
     )
 
