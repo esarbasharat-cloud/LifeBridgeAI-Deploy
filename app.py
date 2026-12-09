@@ -354,11 +354,6 @@ init_db()
 
 cookie_manager = stx.CookieManager(key="lb_cookie_manager")
 
-# Allow the browser cookie component to complete its initial read
-# before deciding whether the visitor needs to log in.
-if "_lb_cookie_bootstrap" not in st.session_state:
-    st.session_state["_lb_cookie_bootstrap"] = True
-    st.stop()
 
 
 def issue_login_session(student_id):
@@ -386,7 +381,7 @@ def restore_login_session():
     if st.session_state.get("student_id"):
         return
 
-    token = cookie_manager.get("lb_session")
+    token = st.context.cookies.get("lb_session")
     if not token or not isinstance(token, str):
         return
 
