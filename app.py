@@ -244,6 +244,7 @@ def db():
     return connection
 
 
+@st.cache_resource(show_spinner=False)
 def init_db():
     with db() as con:
         con.executescript("""
@@ -414,8 +415,10 @@ def restore_login_session():
 
 st.markdown("""
 <style>
+/* PERFORMANCE_SAFETY_PATCH_V1 */
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 :root{--sage:#718C78;--sage-dark:#506B57;--paper:#FAFBF9;--ink:#26332B;--muted:#748078;--line:#E5EAE5}
+[data-testid="stAppDeployButton"]{display:none !important;}
 .stApp{background:var(--paper);color:var(--ink);font-family:'Noto Sans Gurmukhi','Noto Sans Arabic','Noto Sans Devanagari','Noto Sans','DM Sans',sans-serif}
 .block-container{max-width:1180px;padding-top:1.7rem;padding-bottom:3rem}
 h1,h2,h3{font-family:'Noto Sans Gurmukhi','Noto Sans Arabic','Noto Sans Devanagari','Noto Sans',Manrope,sans-serif!important;color:var(--ink)!important;letter-spacing:-.5px}
@@ -804,6 +807,13 @@ PAGE_TRANSLATIONS.setdefault('Russian', {}).update({'Your personal learning comp
 
 DASHBOARD_TRANSLATIONS.setdefault('Russian', {}).update({'LIFEBRIDGEAI &nbsp; / &nbsp; INTELLIGENCE FOR EVERYDAY PROGRESS': 'LIFEBRIDGEAI &nbsp; / &nbsp; ИНТЕЛЛЕКТ ДЛЯ ПОВСЕДНЕВНОГО РАЗВИТИЯ', 'Ideas into action.<br>Knowledge into impact.': 'От идей к действиям.<br>От знаний к результатам.', 'One connected platform for learning, discovery and smarter agricultural awareness.': 'Единая платформа для обучения, открытий и осознанного подхода к сельскому хозяйству.', 'Knowledge · Skills · Progress': 'Знания · Навыки · Развитие', 'Education': 'Образование', 'A focused space to understand concepts, practise skills and build lasting knowledge.': 'Пространство для изучения понятий, практики и прочных знаний.', 'Guided lessons &nbsp; · &nbsp; Revision notes<br>Quizzes &nbsp; · &nbsp; Learning games &nbsp; · &nbsp; Progress': 'Уроки &nbsp; · &nbsp; Конспекты<br>Тесты &nbsp; · &nbsp; Учебные игры &nbsp; · &nbsp; Прогресс', 'Nature · Technology · Awareness': 'Природа · Технологии · Осознанность', 'Agriculture': 'Сельское хозяйство', 'Bring intelligent technology closer to crop observations and practical care awareness.': 'Используйте интеллектуальные технологии для наблюдения за культурами и ухода за ними.', 'Leaf observations &nbsp; · &nbsp; Health reports<br>Crop monitoring &nbsp; · &nbsp; Care guidance': 'Анализ листьев &nbsp; · &nbsp; Отчёты о здоровье<br>Мониторинг культур &nbsp; · &nbsp; Рекомендации по уходу', 'Welcome to LifeBridgeAI': 'Добро пожаловать в LifeBridgeAI', 'Create a learner profile to save notes, tasks, quizzes and learning progress. You can explore AgroBridge without creating a profile.': 'Создайте профиль, чтобы сохранять заметки, задачи, результаты тестов и прогресс обучения. AgroBridge доступен и без профиля.', 'Record crop symptoms and receive an AI-assisted educational assessment.': 'Записывайте симптомы растений и получайте информационную оценку с помощью ИИ.', 'Review the latest assessment available in your current session.': 'Просматривайте последнюю оценку, доступную в текущем сеансе.', 'Record growth-stage and field observations during your session.': 'Записывайте этапы роста и наблюдения за полем во время сеанса.', 'Explore general crop-care practices and when to consult an expert.': 'Изучайте общие рекомендации по уходу за культурами и узнавайте, когда следует обратиться к специалисту.', 'Explore your world': 'Откройте для себя новые возможности', 'Two meaningful domains. One place to move forward.': 'Два важных направления. Единое пространство для развития.', 'Your learning overview': 'Обзор обучения', 'A snapshot of your learning activity and progress.': 'Краткий обзор вашей учебной деятельности и прогресса.', "Today's focus": 'Сегодняшние задачи', 'Small steps, consistent progress.': 'Небольшие шаги — стабильный прогресс.', 'Add a study task': 'Добавить учебную задачу', 'Add task': 'Добавить задачу', 'Task added.': 'Задача добавлена.', 'Enter a task title.': 'Введите название задачи.', 'No tasks yet. Add your first study task above.': 'Задач пока нет. Добавьте первую задачу выше.', 'Continue learning': 'Продолжить обучение', 'Organise a lesson': 'Подготовить урок', 'Make revision notes': 'Создать конспект', 'Start a quiz': 'Начать тест', 'Agriculture at a glance': 'Сельское хозяйство — краткий обзор', 'Explore the tools available in your AgroBridge workspace.': 'Изучите инструменты, доступные в AgroBridge.', 'Enter Learning Studio': 'Перейти в Learning Studio', 'Enter AgroBridge': 'Перейти в AgroBridge', 'Student name': 'Имя ученика', 'Class / grade': 'Класс', 'School (optional)': 'Школа (необязательно)', 'Preferred language': 'Предпочитаемый язык', 'Create my profile': 'Создать профиль', 'Please enter your name.': 'Пожалуйста, введите своё имя.', 'TASKS COMPLETED': 'ВЫПОЛНЕНО ЗАДАЧ', 'SAVED NOTES': 'СОХРАНЕНО ЗАМЕТОК', 'QUIZ ATTEMPTS': 'ПОПЫТКИ ТЕСТОВ', 'QUIZ ACCURACY': 'ТОЧНОСТЬ ТЕСТОВ', 'Subject': 'Предмет', 'e.g. Revise chemical reactions': 'Например, повторить химические реакции', 'Done: ': 'Выполнено: ', 'Pending: ': 'Ожидает: ', 'Done': 'Готово', 'Leaf Disease Analysis': 'Анализ заболеваний листьев', 'Crop Health Reports': 'Отчёты о здоровье культур', 'Crop Monitoring': 'Мониторинг культур', 'Treatment Guidance': 'Рекомендации по уходу', 'Report history and monitoring history are not yet stored permanently.': 'История отчётов и мониторинга пока не сохраняется постоянно.', 'Open AgroBridge workspace': 'Открыть AgroBridge'})
 
+
+# LEARNING_STUDIO_TRANSLATIONS_V1
+LEARNING_STUDIO_TRANSLATIONS = {'Hindi': {'Lesson Organizer': 'पाठ व्यवस्थापक', 'Smart Note Maker': 'स्मार्ट नोट मेकर', 'Smart Quiz Center': 'स्मार्ट क्विज़ सेंटर', 'Learning Arcade': 'लर्निंग आर्केड', 'Organise lesson text or extract readable text from a PDF into smaller study points.': 'पाठ को व्यवस्थित करें या PDF से पढ़ने योग्य पाठ निकालकर छोटे अध्ययन बिंदुओं में बाँटें।', 'Lesson title': 'पाठ का शीर्षक', 'Paste lesson text': 'पाठ का टेक्स्ट चिपकाएँ', 'Add PDF': 'PDF जोड़ें', 'Organize pasted lesson': 'चिपकाए गए पाठ को व्यवस्थित करें', 'Extract and organize PDF': 'PDF से निकालकर व्यवस्थित करें', 'Topic / chapter name': 'विषय / अध्याय का नाम', 'Note format': 'नोट का प्रारूप', 'Exam-focused': 'परीक्षा-केंद्रित', 'Quick Revision': 'त्वरित पुनरावृत्ति', 'Detailed': 'विस्तृत', 'Create notes from text': 'टेक्स्ट से नोट्स बनाएँ', 'Create notes from picture': 'तस्वीर से नोट्स बनाएँ', 'Extract PDF and create notes': 'PDF से निकालकर नोट्स बनाएँ', 'Your interactive notes': 'आपके इंटरैक्टिव नोट्स', 'Edit notes': 'नोट्स संपादित करें', 'Preview': 'पूर्वावलोकन', 'Save to my library': 'मेरी लाइब्रेरी में सहेजें', 'My saved notes': 'मेरे सहेजे गए नोट्स', 'Delete note': 'नोट हटाएँ', 'Quiz title / topic': 'क्विज़ का शीर्षक / विषय', 'Number of questions': 'प्रश्नों की संख्या', 'Choose your quiz source': 'क्विज़ का स्रोत चुनें', 'Create quiz from title': 'शीर्षक से क्विज़ बनाएँ', 'Generate quiz from paragraph': 'अनुच्छेद से क्विज़ बनाएँ', 'Read picture and generate quiz': 'तस्वीर पढ़ें और क्विज़ बनाएँ', 'Extract PDF and generate quiz': 'PDF से निकालकर क्विज़ बनाएँ', 'Submit answers': 'उत्तर जमा करें', 'Your result': 'आपका परिणाम', 'Start another quiz': 'एक और क्विज़ शुरू करें', 'Choose an answer': 'एक उत्तर चुनें', 'Pick your next challenge': 'अपनी अगली चुनौती चुनें', 'PLAY NOW  →': 'अभी खेलें  →', '← Arcade': '← आर्केड', 'Prepare your hero': 'अपने हीरो को तैयार करें', 'Choose your class': 'अपनी कक्षा चुनें', 'Choose your study path': 'अपना अध्ययन मार्ग चुनें', 'Enter the dungeon': 'डंजन में प्रवेश करें', 'Dungeon complete': 'डंजन पूरा हुआ', 'Adventure ended': 'अभियान समाप्त', 'Start a new adventure': 'नया अभियान शुरू करें', 'Cast attack': 'हमला करें', 'Leave dungeon': 'डंजन छोड़ें', 'Science Diagram Memory Challenge': 'विज्ञान डायग्राम मेमोरी चुनौती', 'Start Memory Sprint': 'मेमोरी स्प्रिंट शुरू करें', 'Memorize the diagrams': 'डायग्राम याद करें', 'Ready - start questions': 'तैयार - प्रश्न शुरू करें', 'Correct! +100 points': 'सही! +100 अंक', 'Next question →': 'अगला प्रश्न →', 'Challenge complete!': 'चुनौती पूरी हुई!', 'Play again': 'फिर से खेलें', 'Your answer': 'आपका उत्तर', 'Check answer': 'उत्तर जाँचें', 'New maths question': 'नया गणित प्रश्न', 'Your word': 'आपका शब्द', 'Check word': 'शब्द जाँचें', 'New word': 'नया शब्द', 'Mission briefing': 'मिशन जानकारी', 'BEFORE YOU PLAY': 'खेलने से पहले', 'Launch 2D Cipher Heist': '2D साइफर हीस्ट शुरू करें', 'Import latest completed score': 'पिछला पूरा स्कोर आयात करें'}, 'Punjabi': {'Lesson Organizer': 'लैसन ओरगनाइज़र', 'Smart Note Maker': 'समारट नोट मेकर', 'Smart Quiz Center': 'समारट क्विज़ सैंटर', 'Learning Arcade': 'लरनिंग आरकेड', 'Lesson title': 'लैसन दा स़ीरलेख', 'Paste lesson text': 'लैसन दा टैकसट पासट करो', 'Add PDF': 'PDF जोड़ो', 'Organize pasted lesson': 'पासट कीता लैसन विवसथित करो', 'Extract and organize PDF': 'PDF तों कढ़ के विवसथित करो', 'Topic / chapter name': 'विस़ा / अधिआइ दा नां', 'Note format': 'नोट दा फ़ॉरमैट', 'Exam-focused': 'परीखिआ-केंदरित', 'Quick Revision': 'तेज़ दुहराई', 'Detailed': 'विसतार नाल', 'Create notes from text': 'टैकसट तों नोटस बणाओ', 'Create notes from picture': 'तसवीर तों नोटस बणाओ', 'Extract PDF and create notes': 'PDF तों नोटस बणाओ', 'Your interactive notes': 'तुहाडे इंटरऐकटिव नोटस', 'Edit notes': 'नोटस एडिट करो', 'Preview': 'पहिला वेखो', 'Save to my library': 'मेरी लाइब्रेरी विच सेव करो', 'My saved notes': 'मेरे सेव कीते नोटस', 'Delete note': 'नोट मिटाओ', 'Quiz title / topic': 'क्विज़ दा स़ीरलेख / विस़ा', 'Number of questions': 'सवालां दी गिणती', 'Choose your quiz source': 'क्विज़ दा स्रोत चुणो', 'Create quiz from title': 'स़ीरलेख तों क्विज़ बणाओ', 'Generate quiz from paragraph': 'ਪੈਰਾਗ੍ਰਾਫ ਤੋਂ ਕ੍ਵਿਜ਼ ਬਣਾਓ', 'Read picture and generate quiz': 'तसवीर पढ़ो ते क्विज़ बणाओ', 'Extract PDF and generate quiz': 'PDF तों क्विज़ बणाओ', 'Submit answers': 'जवाब जमा करो', 'Your result': 'तुहाडा नतीजा', 'Start another quiz': 'एक होर क्विज़ स़ुरू करो', 'Choose an answer': 'एक जवाब चुणो', 'Pick your next challenge': 'अपणी अगली चुणौती चुणो', 'PLAY NOW  →': 'हुणे खेडो  →', '← Arcade': '← आरकेड', 'Prepare your hero': 'अपणे हीरो नूं तिआर करो', 'Choose your class': 'अपणी कक़स़ा चुणो', 'Choose your study path': 'अपणा पढ़ाई दा राह चुणो', 'Enter the dungeon': 'डंजन विच वड़ो', 'Dungeon complete': 'डंजन पूरा हो गिआ', 'Adventure ended': 'सफ़र खतम हो गिआ', 'Start a new adventure': 'नवां सफ़र स़ुरू करो', 'Cast attack': 'हमला करो', 'Leave dungeon': 'डंजन छड़ो', 'Science Diagram Memory Challenge': 'विजान डायग्राम मेमोरी चुणौती', 'Start Memory Sprint': 'मेमोरी स्प्रिंट स़ुरू करो', 'Memorize the diagrams': 'डायग्राम याद करो', 'Ready - start questions': 'तिआर - सवाल स़ुरू करो', 'Correct! +100 points': 'सही! +100 अंक', 'Next question →': 'अगला सवाल →', 'Challenge complete!': 'चुणौती पूरी हो गई!', 'Play again': 'मुड़ खेडो', 'Your answer': 'तुहाडा जवाब', 'Check answer': 'जवाब जांचो', 'New maths question': 'नवां गणित सवाल', 'Your word': 'तुहाडा स़बद', 'Check word': 'स़बद जांचो', 'New word': 'नवां स़बद', 'BEFORE YOU PLAY': 'खेडण तों पहिलां', 'Launch 2D Cipher Heist': '2D साइफर हीस्ट स़ुरू करो', 'Import latest completed score': 'पिछला पूरा स्कोर आयात करो'}, 'Russian': {'Lesson Organizer': 'Органайзер уроков', 'Smart Note Maker': 'Умный конспект', 'Smart Quiz Center': 'Умный центр викторин', 'Learning Arcade': 'Игровая аркада', 'Organise lesson text or extract readable text from a PDF into smaller study points.': 'Структурируйте текст урока или извлекайте текст из PDF в короткие учебные пункты.', 'Lesson title': 'Название урока', 'Paste lesson text': 'Вставить текст урока', 'Add PDF': 'Добавить PDF', 'Organize pasted lesson': 'Структурировать текст', 'Extract and organize PDF': 'Извлечь и структурировать PDF', 'Topic / chapter name': 'Тема / название главы', 'Note format': 'Формат конспекта', 'Exam-focused': 'Для экзамена', 'Quick Revision': 'Быстрое повторение', 'Detailed': 'Подробный', 'Create notes from text': 'Создать конспект из текста', 'Create notes from picture': 'Создать конспект из фото', 'Extract PDF and create notes': 'Извлечь PDF и создать конспект', 'Your interactive notes': 'Ваш интерактивный конспект', 'Edit notes': 'Изменить конспект', 'Preview': 'Предпросмотр', 'Save to my library': 'Сохранить в мою библиотеку', 'My saved notes': 'Мои сохранённые конспекты', 'Delete note': 'Удалить конспект', 'Quiz title / topic': 'Название / тема викторины', 'Number of questions': 'Количество вопросов', 'Choose your quiz source': 'Выберите источник викторины', 'Create quiz from title': 'Создать викторину по теме', 'Generate quiz from paragraph': 'Создать викторину по тексту', 'Read picture and generate quiz': 'Распознать фото и создать викторину', 'Extract PDF and generate quiz': 'Извлечь PDF и создать викторину', 'Submit answers': 'Отправить ответы', 'Your result': 'Ваш результат', 'Start another quiz': 'Начать другую викторину', 'Choose an answer': 'Выберите ответ', 'Pick your next challenge': 'Выберите следующее испытание', 'PLAY NOW  →': 'ИГРАТЬ  →', '← Arcade': '← Аркада', 'Prepare your hero': 'Подготовьте героя', 'Choose your class': 'Выберите класс', 'Choose your study path': 'Выберите учебный путь', 'Enter the dungeon': 'Войти в подземелье', 'Dungeon complete': 'Подземелье пройдено', 'Adventure ended': 'Приключение завершено', 'Start a new adventure': 'Начать новое приключение', 'Cast attack': 'Атаковать', 'Leave dungeon': 'Выйти из подземелья', 'Science Diagram Memory Challenge': 'Задание на память: научные схемы', 'Start Memory Sprint': 'Начать тренировку памяти', 'Memorize the diagrams': 'Запомните схемы', 'Ready - start questions': 'Готово - начать вопросы', 'Correct! +100 points': 'Верно! +100 очков', 'Next question →': 'Следующий вопрос →', 'Challenge complete!': 'Испытание завершено!', 'Play again': 'Играть снова', 'Your answer': 'Ваш ответ', 'Check answer': 'Проверить ответ', 'New maths question': 'Новый математический вопрос', 'Your word': 'Ваше слово', 'Check word': 'Проверить слово', 'New word': 'Новое слово', 'BEFORE YOU PLAY': 'ПЕРЕД ИГРОЙ', 'Launch 2D Cipher Heist': 'Запустить 2D Cipher Heist', 'Import latest completed score': 'Импортировать последний результат'}}
+
+# LEARNING_STUDIO_LOCALIZATION_V2
+LEARNING_STUDIO_TRANSLATIONS.update({'Hindi': {'Three ways to create notes': 'नोट्स बनाने के तीन तरीके', 'Paste text · Upload a picture · Upload a PDF': 'टेक्स्ट पेस्ट करें · फोटो अपलोड करें · PDF अपलोड करें', 'e.g. Chemical Reactions': 'जैसे, रासायनिक अभिक्रियाएँ', 'Subject': 'विषय', '① Paste text': '① टेक्स्ट पेस्ट करें', '② Upload picture': '② फोटो अपलोड करें', '③ Upload PDF': '③ PDF अपलोड करें', '① Topic title': '① विषय का शीर्षक', '② Paste paragraph': '② अनुच्छेद पेस्ट करें', '③ Upload picture': '③ फोटो अपलोड करें', '④ Upload PDF': '④ PDF अपलोड करें', 'Custom question count': 'मनचाहे प्रश्नों की संख्या', 'Choose your answer': 'अपना उत्तर चुनें', 'Pick your next challenge': 'अपनी अगली चुनौती चुनें', 'Choose a world. Play a challenge. Grow your knowledge.': 'एक दुनिया चुनें। चुनौती खेलें। अपना ज्ञान बढ़ाएं।', 'Correct. Your calculation speed is improving!': 'सही! आपकी गणना की गति बेहतर हो रही है!', 'Not quite. Try again, or generate a new question.': 'पूरी तरह सही नहीं। फिर से कोशिश करें या नया प्रश्न बनाएं।', 'Correct! Science vocabulary unlocked.': 'सही! विज्ञान की शब्दावली अनलॉक हो गई!', 'Not quite. Use the clue and try again.': 'अभी सही नहीं। संकेत का उपयोग करके फिर कोशिश करें।', 'Total points': 'कुल अंक', 'Correct answers': 'सही उत्तर', 'Accuracy': 'सटीकता', 'Challenge complete!': 'चुनौती पूरी हुई!', 'Your final accuracy': 'आपकी अंतिम सटीकता', 'Your completed run has been added to your existing progress records.': 'आपका पूरा खेल आपके प्रगति रिकॉर्ड में जोड़ दिया गया है।'}, 'Punjabi': {'Three ways to create notes': 'नोट्स बणाउण दे तिंन तरीके', 'Paste text · Upload a picture · Upload a PDF': 'टैकसट पेसट करो · तसवीर अपलोड करो · PDF अपलोड करो', 'e.g. Chemical Reactions': 'मिसाल लई, रासायणिक प्रतिक्रियावां', 'Subject': 'विशा', '① Paste text': '① टैकसट पेसट करो', '② Upload picture': '② तसवीर अपलोड करो', '③ Upload PDF': '③ PDF अपलोड करो', '① Topic title': '① विशे दा सिरलेख', '② Paste paragraph': '② पैराग्राफ पेस्ट करो', '③ Upload picture': '③ तसवीर अपलोड करो', '④ Upload PDF': '④ PDF अपलोड करो', 'Custom question count': 'अपणी मरजी दे सवालां दी गिणती', 'Choose your answer': 'अपणा जवाब चुणो', 'Pick your next challenge': 'अपणी अगली चुणौती चुणो', 'Choose a world. Play a challenge. Grow your knowledge.': 'इक दुनीआ चुणो। चुणौती खेडो। आपणा ज्ञान वधाओ।', 'Correct. Your calculation speed is improving!': 'सही! तुहाडी गणना दी रफ़तार वध रही है!', 'Not quite. Try again, or generate a new question.': 'हाले पूरा सही नहीं। फिर कोशिश करो या नवां सवाल बणाओ।', 'Correct! Science vocabulary unlocked.': 'सही! विजान दी शबदावली अनलॉक हो गई!', 'Not quite. Use the clue and try again.': 'हाले सही नहीं। संकेत वरतो ते फिर कोशिश करो।', 'Total points': 'कुल अंक', 'Correct answers': 'सही जवाब', 'Accuracy': 'सटीकता', 'Challenge complete!': 'चुणौती पूरी हो गई!', 'Your final accuracy': 'तुहाडी अंतिम सटीकता', 'Your completed run has been added to your existing progress records.': 'तुहाडा पूरा खेड तुहाडे प्रगती रिकॉरड विच जोड़ दिता गिआ है।'}, 'Russian': {'Three ways to create notes': 'Три способа создания конспектов', 'Paste text · Upload a picture · Upload a PDF': 'Вставить текст · Загрузить фото · Загрузить PDF', 'e.g. Chemical Reactions': 'например, Химические реакции', 'Subject': 'Предмет', '① Paste text': '① Вставить текст', '② Upload picture': '② Загрузить фото', '③ Upload PDF': '③ Загрузить PDF', '① Topic title': '① Название темы', '② Paste paragraph': '② Вставить абзац', '③ Upload picture': '③ Загрузить фото', '④ Upload PDF': '④ Загрузить PDF', 'Custom question count': 'Количество вопросов', 'Choose your answer': 'Выберите ответ', 'Pick your next challenge': 'Выберите следующее задание', 'Choose a world. Play a challenge. Grow your knowledge.': 'Выберите мир. Пройдите испытание. Расширяйте знания.', 'Correct. Your calculation speed is improving!': 'Верно! Ваша скорость вычислений улучшается!', 'Not quite. Try again, or generate a new question.': 'Не совсем. Попробуйте ещё раз или создайте новый вопрос.', 'Correct! Science vocabulary unlocked.': 'Верно! Новые научные термины открыты.', 'Not quite. Use the clue and try again.': 'Не совсем. Воспользуйтесь подсказкой и попробуйте снова.', 'Total points': 'Всего очков', 'Correct answers': 'Правильные ответы', 'Accuracy': 'Точность', 'Challenge complete!': 'Задание выполнено!', 'Your final accuracy': 'Ваша итоговая точность', 'Your completed run has been added to your existing progress records.': 'Ваш результат добавлен в историю прогресса.'}})
+
 def tr(text):
     try:
         language = student["language"] if student is not None else "English"
@@ -811,7 +821,8 @@ def tr(text):
         language = "English"
 
     return (
-        PAGE_TRANSLATIONS.get(language, {}).get(text)
+        LEARNING_STUDIO_TRANSLATIONS.get(language, {}).get(text)
+        or PAGE_TRANSLATIONS.get(language, {}).get(text)
         or DASHBOARD_TRANSLATIONS.get(language, {}).get(text)
         or SIDEBAR_TRANSLATIONS.get(language, {}).get(text, text)
     )
@@ -2612,18 +2623,18 @@ elif page == "Learning Studio":
 # ---------------------------- PAGE: LESSON ORGANIZER ----------------------------
 
 elif page == "Lesson Organizer":
-    st.title("Lesson Organizer")
-    st.caption("Organise lesson text or extract readable text from a PDF into smaller study points.")
-    topic = st.text_input("Lesson title", placeholder="e.g. The human eye", key="lesson_topic")
-    subject = st.selectbox("Subject", ["General", "Science", "Mathematics", "Social Science", "English", "Computer"], key="lesson_subject")
+    st.title(tr("Lesson Organizer"))
+    st.caption(tr('Organise lesson text or extract readable text from a PDF into smaller study points.'))
+    topic = st.text_input(tr('Lesson title'), placeholder="e.g. The human eye", key="lesson_topic")
+    subject = st.selectbox("Subject", ["General", "Science", "Mathematics", "Social Science", "English", "Computer"], key="lesson_subject", format_func=tr)
 
-    paste_tab, pdf_tab = st.tabs(["Paste lesson text", "Add PDF"])
+    paste_tab, pdf_tab = st.tabs([tr('Paste lesson text'), tr('Add PDF')])
     with paste_tab:
-        passage = st.text_area("Lesson or reading passage", height=210,
+        passage = st.text_area(tr('Lesson or reading passage'), height=210,
                                placeholder="Paste text from your class notes or textbook...", key="lesson_passage")
-        if st.button("Organize pasted lesson", key="organize_pasted_lesson", use_container_width=True):
+        if st.button(tr('Organize pasted lesson'), key="organize_pasted_lesson", use_container_width=True):
             if not passage.strip():
-                st.warning("Paste some lesson text first.")
+                st.warning(tr('Paste some lesson text first.'))
             else:
                 parts = [part.strip() for part in re.split(r"(?<=[.!?।])\s+", passage.strip()) if part.strip()]
                 st.session_state.organized_lesson = {
@@ -2632,14 +2643,14 @@ elif page == "Lesson Organizer":
                 }
 
     with pdf_tab:
-        st.caption("Upload a text-based PDF. The app extracts its text locally; the PDF is not sent to an AI service.")
-        pdf_file = st.file_uploader("Choose a PDF", type=["pdf"], key="lesson_pdf_upload",
+        st.caption(tr('Upload a text-based PDF. The app extracts its text locally; the PDF is not sent to an AI service.'))
+        pdf_file = st.file_uploader(tr('Choose a PDF'), type=["pdf"], key="lesson_pdf_upload",
                                     help="Maximum file size: 15 MB. Scanned image-only PDFs need OCR and are not supported in this version.")
         if pdf_file is not None:
             st.caption(f"Selected: {pdf_file.name} · {pdf_file.size / 1024:.0f} KB")
-            if st.button("Extract and organize PDF", key="organize_pdf_lesson", use_container_width=True):
+            if st.button(tr('Extract and organize PDF'), key="organize_pdf_lesson", use_container_width=True):
                 if pdf_file.size > 15 * 1024 * 1024:
-                    st.error("This PDF is larger than 15 MB. Please choose a smaller file.")
+                    st.error(tr('This PDF is larger than 15 MB. Please choose a smaller file.'))
                 else:
                     try:
                         from io import BytesIO
@@ -2667,7 +2678,7 @@ elif page == "Lesson Organizer":
                             raise ValueError("No selectable text was found. This may be a scanned/image-only PDF; OCR support is not included yet.")
                         if len(extracted_text) > 250000:
                             extracted_text = extracted_text[:250000]
-                            st.warning("The extracted text was limited to the first 250,000 characters.")
+                            st.warning(tr('The extracted text was limited to the first 250,000 characters.'))
                         parts = [part.strip() for part in re.split(r"(?<=[.!?।])\s+", extracted_text) if part.strip()]
                         st.session_state.organized_lesson = {
                             "topic": topic.strip() or Path(pdf_file.name).stem or "PDF lesson",
@@ -2687,34 +2698,34 @@ elif page == "Lesson Organizer":
         st.caption(f"{len(lesson['parts'])} reading points · {lesson['subject']} · {lesson.get('source', 'Lesson text')}")
         for i, part in enumerate(lesson["parts"], 1):
             st.markdown(f'<div class="lb-card"><b>{i:02d}</b> &nbsp; {esc(part)}</div>', unsafe_allow_html=True)
-        if require_student() and st.button("Add this lesson to my tasks", key="add_organized_lesson_task"):
+        if require_student() and st.button(tr('Add this lesson to my tasks'), key="add_organized_lesson_task"):
             execute("INSERT INTO tasks(student_id,title,subject,due_date,created_at) VALUES(?,?,?,?,?)",
                     (student["student_id"], "Study: " + lesson["topic"], lesson["subject"], "", now_text()))
-            st.success("Lesson added to your task list.")
+            st.success(tr('Lesson added to your task list.'))
 
 # ---------------------------- PAGE: NOTE MAKER ----------------------------
 
 elif page == "Note Maker":
-    st.title("Smart Note Maker")
-    st.caption("Turn paragraphs, textbook pictures or PDFs into clear, editable revision notes.")
-    st.markdown("<div class='lb-card'><b>Three ways to create notes</b><br><span class='lb-muted'>Paste text · Upload a picture · Upload a PDF</span></div>", unsafe_allow_html=True)
+    st.title(tr('Smart Note Maker'))
+    st.caption(tr('Turn paragraphs, textbook pictures or PDFs into clear, editable revision notes.'))
+    st.markdown(f"<div class='lb-card'><b>{tr('Three ways to create notes')}</b><br><span class='lb-muted'>{tr('Paste text ? Upload a picture ? Upload a PDF')}</span></div>", unsafe_allow_html=True)
 
-    topic = st.text_input("Topic / chapter name", placeholder="e.g. Chemical Reactions", key="note_topic_input")
-    subject_choice = st.selectbox("Subject", ["Auto-detect", "Science", "Mathematics", "Social Science", "English", "Computer", "General"], key="note_subject_input")
-    style = st.selectbox("Note format", ["Exam-focused", "Quick Revision", "Detailed"], key="note_style_input")
+    topic = st.text_input(tr('Topic / chapter name'), placeholder=tr("e.g. Chemical Reactions"), key="note_topic_input")
+    subject_choice = st.selectbox(tr("Subject"), ["Auto-detect", "Science", "Mathematics", "Social Science", "English", "Computer", "General"], key="note_subject_input", format_func=tr)
+    style = st.selectbox(tr('Note format'), ["Exam-focused", "Quick Revision", "Detailed"], key="note_style_input", format_func=tr)
 
-    paste_tab, picture_tab, pdf_tab = st.tabs(["① Paste text", "② Upload picture", "③ Upload PDF"])
+    paste_tab, picture_tab, pdf_tab = st.tabs([tr("① Paste text"), tr("② Upload picture"), tr("③ Upload PDF")])
     with paste_tab:
-        pasted_text = st.text_area("Paste your paragraph or class notes", height=220,
+        pasted_text = st.text_area(tr('Paste your paragraph or class notes'), height=220,
                                    placeholder="Paste one or more paragraphs from your textbook or class notes...", key="note_pasted_text")
-        if st.button("Create notes from text", key="make_notes_from_text", use_container_width=True):
+        if st.button(tr('Create notes from text'), key="make_notes_from_text", use_container_width=True):
             if not pasted_text.strip():
-                st.warning("Paste some text first.")
+                st.warning(tr('Paste some text first.'))
             else:
                 final_topic = topic.strip() or "Chapter revision"
                 try:
                     note, detected = ai_make_note_pack(final_topic, pasted_text, style)
-                    st.success("AI-powered notes created with Gemini.")
+                    st.success(tr('AI-powered notes created with Gemini.'))
                 except Exception as ai_error:
                     note, detected = make_note_pack(final_topic, pasted_text, style)
                     st.warning(f"Gemini unavailable. Offline notes generated instead: {ai_error}")
@@ -2724,69 +2735,69 @@ elif page == "Note Maker":
 
                 subject_name = detected if subject_choice == "Auto-detect" else subject_choice
                 st.session_state.generated_note = {"title": final_topic, "subject": subject_name, "body": note, "source": "Pasted text", "editor_key": uuid.uuid4().hex}
-                st.success("Your notes are ready. You can edit them below.")
+                st.success(tr('Your notes are ready. You can edit them below.'))
     with picture_tab:
-        st.caption("Upload a clear JPG, JPEG or PNG photo. Text is read locally using OCR.")
-        picture = st.file_uploader("Choose a picture", type=["png", "jpg", "jpeg"], key="note_picture_upload")
+        st.caption(tr('Upload a clear JPG, JPEG or PNG photo. Text is read locally using OCR.'))
+        picture = st.file_uploader(tr('Choose a picture'), type=["png", "jpg", "jpeg"], key="note_picture_upload")
         if picture:
             st.image(picture, caption=picture.name, use_container_width=True)
-        if st.button("Read picture and create notes", key="make_notes_from_picture", use_container_width=True):
+        if st.button(tr('Read picture and create notes'), key="make_notes_from_picture", use_container_width=True):
             if not picture:
-                st.warning("Upload a picture first.")
+                st.warning(tr('Upload a picture first.'))
             else:
                 try:
-                    with st.spinner("Reading text from picture..."):
+                    with st.spinner(tr('Reading text from picture...')):
                         extracted = extract_image_text(picture)
                     if not extracted:
-                        st.warning("No readable text was detected. Try a sharper, well-lit picture with the page facing the camera.")
+                        st.warning(tr('No readable text was detected. Try a sharper, well-lit picture with the page facing the camera.'))
                     else:
                         final_topic = topic.strip() or Path(picture.name).stem.replace("_", " ") or "Picture notes"
                         try:
                             note, detected = ai_make_note_pack(final_topic, extracted, style)
-                            st.success("AI-powered notes created with Gemini.")
+                            st.success(tr('AI-powered notes created with Gemini.'))
                         except Exception as ai_error:
                             note, detected = make_note_pack(final_topic, extracted, style)
                             st.warning(f"Gemini unavailable. Offline notes generated instead: {ai_error}")
                         if not topic.strip(): detected = detect_subject(extracted[:500])
                         subject_name = detected if subject_choice == "Auto-detect" else subject_choice
                         st.session_state.generated_note = {"title": final_topic, "subject": subject_name, "body": note, "source": picture.name, "editor_key": uuid.uuid4().hex}
-                        st.success("Picture text extracted and notes created. Review OCR accuracy before saving.")
+                        st.success(tr('Picture text extracted and notes created. Review OCR accuracy before saving.'))
                 except Exception as exc:
                     st.error(str(exc))
     with pdf_tab:
-        st.caption("Upload a text-based PDF. Maximum 15 MB and 100 pages. Scanned PDFs need OCR first.")
-        pdf_file = st.file_uploader("Choose a PDF", type=["pdf"], key="note_pdf_upload")
-        if st.button("Extract PDF and create notes", key="make_notes_from_pdf", use_container_width=True):
+        st.caption(tr('Upload a text-based PDF. Maximum 15 MB and 100 pages. Scanned PDFs need OCR first.'))
+        pdf_file = st.file_uploader(tr('Choose a PDF'), type=["pdf"], key="note_pdf_upload")
+        if st.button(tr('Extract PDF and create notes'), key="make_notes_from_pdf", use_container_width=True):
             if not pdf_file:
-                st.warning("Upload a PDF first.")
+                st.warning(tr('Upload a PDF first.'))
             elif pdf_file.size > 15 * 1024 * 1024:
-                st.error("The PDF is larger than 15 MB. Please use a smaller file.")
+                st.error(tr('The PDF is larger than 15 MB. Please use a smaller file.'))
             else:
                 try:
-                    with st.spinner("Extracting PDF text..."):
+                    with st.spinner(tr('Extracting PDF text...')):
                         extracted = extract_pdf_text(pdf_file)
                     final_topic = topic.strip() or Path(pdf_file.name).stem.replace("_", " ") or "PDF notes"
                     try:
                         note, detected = ai_make_note_pack(final_topic, extracted, style)
-                        st.success("AI-powered notes created with Gemini.")
+                        st.success(tr('AI-powered notes created with Gemini.'))
                     except Exception as ai_error:
                         note, detected = make_note_pack(final_topic, extracted, style)
                         st.warning(f"Gemini unavailable. Offline notes generated instead: {ai_error}")
                     if not topic.strip(): detected = detect_subject(extracted[:500])
                     subject_name = detected if subject_choice == "Auto-detect" else subject_choice
                     st.session_state.generated_note = {"title": final_topic, "subject": subject_name, "body": note, "source": pdf_file.name, "editor_key": uuid.uuid4().hex}
-                    st.success("PDF extracted and notes created. Review the result before saving.")
+                    st.success(tr('PDF extracted and notes created. Review the result before saving.'))
                 except Exception as exc:
                     st.error(f"Could not process this PDF: {exc}")
 
     generated = st.session_state.get("generated_note")
     if generated:
         st.divider()
-        st.subheader("Your interactive notes")
+        st.subheader(tr('Your interactive notes'))
         st.caption(f"Source: {generated.get('source', 'Text')} · {generated['subject']}")
-        edit_tab, preview_tab = st.tabs(["Edit notes", "Preview"])
+        edit_tab, preview_tab = st.tabs([tr('Edit notes'), tr('Preview')])
         with edit_tab:
-            edited_body = st.text_area("Edit, add or remove anything", value=generated["body"], height=420, key=f"generated_note_editor_{generated.get('editor_key', 'default')}")
+            edited_body = st.text_area(tr('Edit, add or remove anything'), value=generated["body"], height=420, key=f"generated_note_editor_{generated.get('editor_key', 'default')}")
             st.session_state.generated_note["body"] = edited_body
         with preview_tab:
             st.markdown(st.session_state.generated_note["body"])
@@ -2796,86 +2807,86 @@ elif page == "Note Maker":
         col_copy.caption("You can edit the notes above before downloading or saving.")
         if require_student():
             with st.form("save_note_form"):
-                saved_title = st.text_input("Save note as", value=generated["title"])
-                save = st.form_submit_button("Save to my library")
+                saved_title = st.text_input(tr('Save note as'), value=generated["title"])
+                save = st.form_submit_button(tr('Save to my library'))
             if save:
                 execute("INSERT INTO notes(student_id,title,subject,body,updated_at) VALUES(?,?,?,?,?)",
                         (student["student_id"], saved_title.strip() or generated["title"], generated["subject"], current_body, now_text()))
-                st.success("Note saved to your library.")
+                st.success(tr('Note saved to your library.'))
     if require_student():
         st.divider()
-        st.subheader("My saved notes")
+        st.subheader(tr('My saved notes'))
         saved_notes = query_all("SELECT * FROM notes WHERE student_id=? ORDER BY updated_at DESC", (student["student_id"],))
         if not saved_notes:
-            st.caption("Your saved notes will appear here.")
+            st.caption(tr('Your saved notes will appear here.'))
         for row in saved_notes:
             with st.expander(f"{row['title']} · {row['subject']}"):
                 st.markdown(row["body"])
                 st.download_button("Download", row["body"], file_name=f"note_{row['id']}.md", key=f"note_dl_{row['id']}")
-                if st.button("Delete note", key=f"note_del_{row['id']}"):
+                if st.button(tr('Delete note'), key=f"note_del_{row['id']}"):
                     execute("DELETE FROM notes WHERE id=? AND student_id=?", (row["id"], student["student_id"]))
                     st.rerun()
 
 # ---------------------------- PAGE: QUIZ CENTER ----------------------------
 
 elif page == "Quiz Center":
-    st.title("Smart Quiz Center")
-    st.caption("Build a practice quiz from a topic, your pasted text, a textbook picture or a PDF.")
+    st.title(tr('Smart Quiz Center'))
+    st.caption(tr('Build a practice quiz from a topic, your pasted text, a textbook picture or a PDF.'))
     if not require_student():
         st.stop()
 
-    quiz_topic = st.text_input("Quiz title / topic", placeholder="e.g. Photosynthesis", key="quiz_topic_input")
-    question_count_option = st.selectbox("Number of questions", [5, 10, 15, 20, "Custom"], index=0, key="quiz_question_count")
+    quiz_topic = st.text_input(tr('Quiz title / topic'), placeholder="e.g. Photosynthesis", key="quiz_topic_input")
+    question_count_option = st.selectbox(tr('Number of questions'), [5, 10, 15, 20, "Custom"], index=0, key="quiz_question_count")
     if question_count_option == "Custom":
-        count = st.number_input("Custom question count", min_value=1, max_value=100, value=25, step=1, key="quiz_custom_question_count")
+        count = st.number_input(tr("Custom question count"), min_value=1, max_value=100, value=25, step=1, key="quiz_custom_question_count")
     else:
         count = question_count_option
-    st.markdown("<div class='lb-card'><b>Choose your quiz source</b><br><span class='lb-muted'>Gemini can generate quizzes from any topic or your supplied learning material.</span></div>", unsafe_allow_html=True)
-    title_tab, text_tab, picture_tab, pdf_tab = st.tabs(["① Topic title", "② Paste paragraph", "③ Upload picture", "④ Upload PDF"])
+    st.markdown(f"<div class='lb-card'><b>{tr('Choose your quiz source')}</b><br><span class='lb-muted'>{tr('Gemini can generate quizzes from any topic or your supplied learning material.')}</span></div>", unsafe_allow_html=True)
+    title_tab, text_tab, picture_tab, pdf_tab = st.tabs([tr("① Topic title"), tr("② Paste paragraph"), tr("③ Upload picture"), tr("④ Upload PDF")])
 
     source_text = ""
     source_name = ""
     with title_tab:
-        st.info("Gemini generates questions directly from your topic title. If Gemini is unavailable, LifeBridgeAI tries its offline question bank.")
-        if st.button("Create quiz from title", key="quiz_from_title", use_container_width=True):
+        st.info(tr('Gemini generates questions directly from your topic title. If Gemini is unavailable, LifeBridgeAI tries its offline question bank.'))
+        if st.button(tr('Create quiz from title'), key="quiz_from_title", use_container_width=True):
             if not quiz_topic.strip():
-                st.warning("Enter a topic title first.")
+                st.warning(tr('Enter a topic title first.'))
             else:
                 pool = generate_quiz_questions(quiz_topic, count, from_topic=True)
                 if not pool:
-                    st.warning("This topic is not in the offline starter bank yet. Paste a paragraph or upload a picture/PDF about this topic to create a source-based quiz.")
+                    st.warning(tr('This topic is not in the offline starter bank yet. Paste a paragraph or upload a picture/PDF about this topic to create a source-based quiz.'))
                 else:
                     st.session_state.active_quiz = {"topic": quiz_topic.strip(), "questions": pool[:count], "started": now_text(), "source": "Offline topic bank"}
                     st.session_state.quiz_result = None
                     st.rerun()
     with text_tab:
-        pasted = st.text_area("Paste your textbook paragraph or class notes", height=190, key="quiz_source_text", placeholder="Paste one or more paragraphs. The quiz will be built from details in this text...")
-        if st.button("Generate quiz from paragraph", key="quiz_from_text", use_container_width=True):
+        pasted = st.text_area(tr('Paste your textbook paragraph or class notes'), height=190, key="quiz_source_text", placeholder="Paste one or more paragraphs. The quiz will be built from details in this text...")
+        if st.button(tr('Generate quiz from paragraph'), key="quiz_from_text", use_container_width=True):
             if not pasted.strip():
-                st.warning("Paste some text first.")
+                st.warning(tr('Paste some text first.'))
             else:
                 pool = generate_quiz_questions(pasted, count)
                 if len(pool) < 3:
-                    st.warning("There is not enough extractable information for a reliable quiz. Paste a longer passage with complete sentences and factual details.")
+                    st.warning(tr('There is not enough extractable information for a reliable quiz. Paste a longer passage with complete sentences and factual details.'))
                 else:
                     st.session_state.active_quiz = {"topic": quiz_topic.strip() or "Paragraph practice", "questions": pool[:min(count, len(pool))], "started": now_text(), "source": "Pasted paragraph"}
                     st.session_state.quiz_result = None
                     st.rerun()
     with picture_tab:
-        st.caption("Upload a clear JPG, JPEG or PNG image. Text is extracted locally with OCR.")
-        picture = st.file_uploader("Choose a textbook picture", type=["png", "jpg", "jpeg"], key="quiz_picture_upload")
+        st.caption(tr('Upload a clear JPG, JPEG or PNG image. Text is extracted locally with OCR.'))
+        picture = st.file_uploader(tr('Choose a textbook picture'), type=["png", "jpg", "jpeg"], key="quiz_picture_upload")
         if picture is not None:
             st.image(picture, caption=picture.name, use_container_width=True)
-        if st.button("Read picture and generate quiz", key="quiz_from_picture", use_container_width=True):
+        if st.button(tr('Read picture and generate quiz'), key="quiz_from_picture", use_container_width=True):
             if picture is None:
-                st.warning("Upload a picture first.")
+                st.warning(tr('Upload a picture first.'))
             else:
                 try:
-                    with st.spinner("Reading the picture..."):
+                    with st.spinner(tr('Reading the picture...')):
                         extracted = extract_image_text(picture)
                     pool = generate_quiz_questions(extracted, count)
                     if len(pool) < 3:
-                        st.warning("The picture did not contain enough clear text to build a reliable quiz. Try a sharper, well-lit image.")
+                        st.warning(tr('The picture did not contain enough clear text to build a reliable quiz. Try a sharper, well-lit image.'))
                     else:
                         st.session_state.active_quiz = {"topic": quiz_topic.strip() or picture.name, "questions": pool[:min(count, len(pool))], "started": now_text(), "source": picture.name}
                         st.session_state.quiz_result = None
@@ -2883,22 +2894,22 @@ elif page == "Quiz Center":
                 except Exception as exc:
                     st.error(str(exc))
     with pdf_tab:
-        st.caption("Upload a text-based PDF. Scanned PDFs need OCR and may not work in this version.")
-        pdf_file = st.file_uploader("Choose a PDF", type=["pdf"], key="quiz_pdf_upload")
+        st.caption(tr('Upload a text-based PDF. Scanned PDFs need OCR and may not work in this version.'))
+        pdf_file = st.file_uploader(tr('Choose a PDF'), type=["pdf"], key="quiz_pdf_upload")
         if pdf_file is not None:
             st.caption(f"Selected: {pdf_file.name} · {pdf_file.size / 1024:.0f} KB")
-        if st.button("Extract PDF and generate quiz", key="quiz_from_pdf", use_container_width=True):
+        if st.button(tr('Extract PDF and generate quiz'), key="quiz_from_pdf", use_container_width=True):
             if pdf_file is None:
-                st.warning("Upload a PDF first.")
+                st.warning(tr('Upload a PDF first.'))
             elif pdf_file.size > 15 * 1024 * 1024:
-                st.error("This PDF is larger than 15 MB. Please choose a smaller file.")
+                st.error(tr('This PDF is larger than 15 MB. Please choose a smaller file.'))
             else:
                 try:
-                    with st.spinner("Extracting PDF text..."):
+                    with st.spinner(tr('Extracting PDF text...')):
                         extracted = extract_pdf_text(pdf_file)
                     pool = generate_quiz_questions(extracted, count)
                     if len(pool) < 3:
-                        st.warning("The PDF did not contain enough extractable text for a reliable quiz. Try a longer text-based PDF.")
+                        st.warning(tr('The PDF did not contain enough extractable text for a reliable quiz. Try a longer text-based PDF.'))
                     else:
                         st.session_state.active_quiz = {"topic": quiz_topic.strip() or pdf_file.name, "questions": pool[:min(count, len(pool))], "started": now_text(), "source": pdf_file.name}
                         st.session_state.quiz_result = None
@@ -2917,12 +2928,12 @@ elif page == "Quiz Center":
                 for i, q in enumerate(active_quiz["questions"], 1):
                     st.markdown(f"**Question {i} of {len(active_quiz['questions'])}**")
                     st.write(q["question"])
-                    answers.append(st.radio("Choose an answer", q["options"], index=None, key=f"ans_{active_quiz['started']}_{i}", label_visibility="collapsed"))
+                    answers.append(st.radio(tr('Choose an answer'), q["options"], index=None, key=f"ans_{active_quiz['started']}_{i}", label_visibility="collapsed"))
                     st.divider()
-                submit = st.form_submit_button("Submit answers", use_container_width=True)
+                submit = st.form_submit_button(tr('Submit answers'), use_container_width=True)
             if submit:
                 if any(a is None for a in answers):
-                    st.error("Answer every question before submitting.")
+                    st.error(tr('Answer every question before submitting.'))
                 else:
                     score = sum(a == q["answer"] for a, q in zip(answers, active_quiz["questions"]))
                     st.session_state.quiz_result = {"score": score, "answers": answers}
@@ -2932,17 +2943,17 @@ elif page == "Quiz Center":
         result = st.session_state.get("quiz_result")
         if result:
             score, total = result["score"], len(active_quiz["questions"])
-            st.subheader("Your result")
-            st.metric("Score", f"{score}/{total}", f"{round(score/total*100)}%")
+            st.subheader(tr('Your result'))
+            st.metric(tr('Score'), f"{score}/{total}", f"{round(score/total*100)}%")
             st.progress(score / total)
             for i, (q, answer) in enumerate(zip(active_quiz["questions"], result["answers"]), 1):
                 correct = answer == q["answer"]
                 st.markdown(f"**{i}. {'Correct' if correct else 'Review this answer'}**")
-                st.caption("Your answer: " + answer)
+                st.caption(tr('Your answer: ') + answer)
                 if not correct:
                     st.write("Correct answer: " + q["answer"])
                 st.write(q["explanation"])
-            if st.button("Start another quiz", key="reset_quiz"):
+            if st.button(tr('Start another quiz'), key="reset_quiz"):
                 st.session_state.active_quiz = None
                 st.session_state.quiz_result = None
                 st.rerun()
@@ -2950,12 +2961,12 @@ elif page == "Quiz Center":
 # ---------------------------- PAGE: LEARNING GAMES ----------------------------
 
 elif page == "Learning Games":
-    st.title("Learning Arcade")
-    st.caption("Choose a world. Play a challenge. Grow your knowledge.")
+    st.title(tr('Learning Arcade'))
+    st.caption(tr('Choose a world. Play a challenge. Grow your knowledge.'))
 
     arcade_games = [
         {"id": "Code & Conquer", "name": "Code & Conquer", "emoji": "⚔️", "tag": "ADVENTURE RPG", "desc": "Defeat dungeon monsters with Maths, Science and Vocabulary.", "theme": "#30234f"},
-        {"id": "Cipher Heist: Codebreaker", "name": "Cipher Heist", "emoji": "🔐", "tag": "LOGIC MYSTERY", "desc": "Crack secret codes, patterns and clues to unlock the vault.", "theme": "#173d4b"},
+        {"id": "EmojiQuest", "name": "EmojiQuest", "emoji": "🧩", "tag": "EMOJI MYSTERY", "desc": "Decode clever emoji clues to discover countries and words.", "theme": "#49345f"},
         {"id": "Flashcard practice", "name": "Memory Sprint", "emoji": "🃏", "tag": "MEMORY TRAINING", "desc": "Memorize and identify 16 science diagrams.", "theme": "#49321f"},
         {"id": "Quick maths", "name": "Maths Rush", "emoji": "⚡", "tag": "MATHS ARCADE", "desc": "Solve fresh calculations and sharpen number skills.", "theme": "#174437"},
         {"id": "Science word scramble", "name": "Science Scramble", "emoji": "🧪", "tag": "SCIENCE PUZZLE", "desc": "Unscramble scientific words using smart clues.", "theme": "#47294f"},
@@ -2967,18 +2978,18 @@ elif page == "Learning Games":
     selected_game = st.session_state.selected_arcade_game
 
     if selected_game is None:
-        st.markdown("""
+        st.markdown(f"""
         <style>
-        .arcade-intro{padding:17px 18px;border-radius:18px;background:linear-gradient(120deg,rgba(91,75,160,.18),rgba(30,145,130,.12));border:1px solid rgba(130,130,160,.22);margin:8px 0 16px}
-        .arcade-intro strong{font-size:1.08rem;letter-spacing:-.3px}
-        .arcade-card{min-height:174px;border-radius:18px;padding:16px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;border:1px solid rgba(255,255,255,.13);box-shadow:0 8px 22px rgba(0,0,0,.12);margin-bottom:8px}
-        .arcade-card .arcade-icon{font-size:2rem;line-height:1.2}
-        .arcade-card .arcade-tag{font-size:.64rem;letter-spacing:1.15px;font-weight:800;opacity:.78;margin-top:9px}
-        .arcade-card .arcade-name{font-size:1.18rem;font-weight:800;letter-spacing:-.45px;margin-top:4px}
-        .arcade-card .arcade-desc{font-size:.79rem;line-height:1.4;opacity:.84;margin-top:5px}
-        div.stButton>button[kind="secondary"]{border-radius:12px;font-weight:700;min-height:42px}
+        .arcade-intro{{padding:17px 18px;border-radius:18px;background:linear-gradient(120deg,rgba(91,75,160,.18),rgba(30,145,130,.12));border:1px solid rgba(130,130,160,.22);margin:8px 0 16px}}
+        .arcade-intro strong{{font-size:1.08rem;letter-spacing:-.3px}}
+        .arcade-card{{min-height:174px;border-radius:18px;padding:16px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;border:1px solid rgba(255,255,255,.13);box-shadow:0 8px 22px rgba(0,0,0,.12);margin-bottom:8px}}
+        .arcade-card .arcade-icon{{font-size:2rem;line-height:1.2}}
+        .arcade-card .arcade-tag{{font-size:.64rem;letter-spacing:1.15px;font-weight:800;opacity:.78;margin-top:9px}}
+        .arcade-card .arcade-name{{font-size:1.18rem;font-weight:800;letter-spacing:-.45px;margin-top:4px}}
+        .arcade-card .arcade-desc{{font-size:.79rem;line-height:1.4;opacity:.84;margin-top:5px}}
+        div.stButton>button[kind="secondary"]{{border-radius:12px;font-weight:700;min-height:42px}}
         </style>
-        <div class="arcade-intro"><div style="font-size:.68rem;font-weight:800;letter-spacing:1.3px;opacity:.7">LIFEBRIDGE ARCADE</div><strong>Pick your next challenge</strong><div style="font-size:.82rem;opacity:.75;margin-top:4px">Five games. Five ways to train your brain.</div></div>
+        <div class="arcade-intro"><div style="font-size:.68rem;font-weight:800;letter-spacing:1.3px;opacity:.7">LIFEBRIDGE ARCADE</div><strong>{tr("Pick your next challenge")}</strong><div style="font-size:.82rem;opacity:.75;margin-top:4px">{tr("Five games. Five ways to train your brain.")}</div></div>
         """, unsafe_allow_html=True)
 
         for row_start in range(0, len(arcade_games), 2):
@@ -2991,14 +3002,14 @@ elif page == "Learning Games":
                 with col:
                     st.markdown(
                         f"""<div class="arcade-card" style="background:linear-gradient(145deg,{item['theme']},#171923)">
-                        <div><div class="arcade-icon">{item['emoji']}</div><div class="arcade-tag">{item['tag']}</div>
-                        <div class="arcade-name">{esc(item['name'])}</div><div class="arcade-desc">{esc(item['desc'])}</div></div></div>""",
+                        <div><div class="arcade-icon">{item['emoji']}</div><div class="arcade-tag">{esc(tr(item['tag']))}</div>
+                        <div class="arcade-name">{esc(item['name'])}</div><div class="arcade-desc">{esc(tr(item['desc']))}</div></div></div>""",
                         unsafe_allow_html=True,
                     )
-                    if st.button("PLAY NOW  →", key=f"arcade_open_{idx}", type="secondary", use_container_width=True):
+                    if st.button(tr('PLAY NOW  →'), key=f"arcade_open_{idx}", type="secondary", use_container_width=True):
                         st.session_state.selected_arcade_game = item["id"]
                         st.rerun()
-        st.caption("Your game results continue to save to your existing progress records when supported.")
+        st.caption(tr('Your game results continue to save to your existing progress records when supported.'))
 
     else:
         selected_meta = next((g for g in arcade_games if g["id"] == selected_game), None)
@@ -3007,7 +3018,7 @@ elif page == "Learning Games":
             st.rerun()
         back_col, title_col = st.columns([1, 3])
         with back_col:
-            if st.button("← Arcade", key="back_to_arcade"):
+            if st.button(tr('← Arcade'), key="back_to_arcade"):
                 st.session_state.selected_arcade_game = None
                 st.rerun()
         with title_col:
@@ -3044,12 +3055,12 @@ elif page == "Learning Games":
 
             run = st.session_state.dungeon_run
             if run is None:
-                st.subheader("Prepare your hero")
-                hero_class = st.radio("Choose your class", ["Mage", "Rogue", "Warrior"], horizontal=True,
+                st.subheader(tr('Prepare your hero'))
+                hero_class = st.radio(tr('Choose your class'), ["Mage", "Rogue", "Warrior"], horizontal=True,
                                       help="Mage: extra damage on Science. Rogue: extra damage on Vocabulary. Warrior: extra damage on Mathematics.")
-                subject = st.selectbox("Choose your study path", list(dungeon_bank.keys()))
+                subject = st.selectbox(tr('Choose your study path'), list(dungeon_bank.keys()))
                 st.caption({"Mage": "Arcane focus · bonus damage on Science questions", "Rogue": "Quick thinking · bonus damage on Vocabulary questions", "Warrior": "Mighty intellect · bonus damage on Mathematics questions"}[hero_class])
-                if st.button("Enter the dungeon", type="primary", use_container_width=True):
+                if st.button(tr('Enter the dungeon'), type="primary", use_container_width=True):
                     st.session_state.dungeon_run = {
                         "hero": hero_class, "subject": subject, "hp": 5, "max_hp": 5,
                         "gold": 0, "wins": 0, "streak": 0, "floor": 1,
@@ -3062,24 +3073,24 @@ elif page == "Learning Games":
             else:
                 run = st.session_state.dungeon_run
                 if run["finished"]:
-                    st.subheader("Dungeon complete" if run["victory"] else "Adventure ended")
-                    st.metric("Gold collected", run["gold"])
+                    st.subheader(tr('Dungeon complete') if run["victory"] else tr('Adventure ended'))
+                    st.metric(tr('Gold collected'), run["gold"])
                     st.write(f"Rooms cleared: {run['wins']} · Gear collected: {len(run['gear'])}")
                     st.write("Your gear: " + " · ".join(run["gear"]))
                     if student and not run.get("saved"):
                         execute("INSERT INTO attempts(student_id,topic,score,total,attempted_at) VALUES(?,?,?,?,?)",
                                 (student["student_id"], "Syntax Dungeon · " + run["subject"], run["wins"], max(1, run["wins"] + (1 if not run["victory"] else 0)), now_text()))
                         run["saved"] = True
-                        st.caption("Adventure result saved to your progress.")
-                    if st.button("Start a new adventure", type="primary"):
+                        st.caption(tr('Adventure result saved to your progress.'))
+                    if st.button(tr('Start a new adventure'), type="primary"):
                         st.session_state.dungeon_run = None
                         st.rerun()
                 else:
                     col1, col2, col3, col4 = st.columns(4)
-                    with col1: st.metric("Health", f"{run['hp']}/{run['max_hp']} ❤️")
-                    with col2: st.metric("Gold", f"{run['gold']} 🪙")
-                    with col3: st.metric("Combo", f"{run['streak']} 🔥")
-                    with col4: st.metric("Floor", run["floor"])
+                    with col1: st.metric(tr('Health'), f"{run['hp']}/{run['max_hp']} ❤️")
+                    with col2: st.metric(tr('Gold'), f"{run['gold']} 🪙")
+                    with col3: st.metric(tr('Combo'), f"{run['streak']} 🔥")
+                    with col4: st.metric(tr('Floor'), run["floor"])
                     st.caption(f"{run['hero']} · {run['subject']} path · Gear: {', '.join(run['gear'])}")
 
                     if run["boss"]:
@@ -3093,8 +3104,8 @@ elif page == "Learning Games":
                     q = run["question"]
                     with st.form("dungeon_question_" + run["question_id"]):
                         st.markdown("#### " + q[0])
-                        choice = st.radio("Choose your answer", q[1], key="dungeon_answer_" + run["question_id"])
-                        submitted = st.form_submit_button("Cast attack", type="primary", use_container_width=True)
+                        choice = st.radio(tr('Choose your answer'), q[1], key="dungeon_answer_" + run["question_id"])
+                        submitted = st.form_submit_button(tr('Cast attack'), type="primary", use_container_width=True)
                     if submitted:
                         correct = choice == q[2]
                         if correct:
@@ -3104,7 +3115,7 @@ elif page == "Learning Games":
                             run["gold"] += 10 + (5 if run["streak"] >= 3 else 0)
                             run["wins"] += 1
                             run["feedback"] = "hit"
-                            run["last_reward"] = f"Correct! Your attack dealt {damage} damage. {q[3]}"
+                            run["last_reward"] = f"{tr('Correct! Your attack dealt ')}{damage}{tr(' damage. ')}{q[3]}"
                             if run["boss"]:
                                 run["boss_stage"] += 1
                                 if run["boss_stage"] >= 3:
@@ -3125,7 +3136,7 @@ elif page == "Learning Games":
                             run["hp"] -= 1
                             run["streak"] = 0
                             run["feedback"] = "miss"
-                            run["last_reward"] = f"The monster counterattacks! Correct answer: {q[2]}. {q[3]}"
+                            run["last_reward"] = f"{tr('The monster counterattacks! Correct answer: ')}{q[2]}. {q[3]}"
                             if run["boss"]:
                                 run["boss_stage"] = 0
                             if run["hp"] <= 0:
@@ -3139,7 +3150,7 @@ elif page == "Learning Games":
                     if run["feedback"]:
                         if run["feedback"] == "hit": st.success(run["last_reward"])
                         else: st.warning(run["last_reward"])
-                    if st.button("Leave dungeon", key="leave_dungeon"):
+                    if st.button(tr('Leave dungeon'), key="leave_dungeon"):
                         run["finished"] = True
                         run["victory"] = False
                         st.rerun()
@@ -3209,7 +3220,7 @@ elif page == "Learning Games":
                         '<b>16 questions · 100 points each · No repeated questions</b></div>',
                         unsafe_allow_html=True
                     )
-                    if st.button("Start Memory Sprint", key="memory_sprint_start", use_container_width=True):
+                    if st.button(tr('Start Memory Sprint'), key="memory_sprint_start", use_container_width=True):
                         cards = [dict(item) for item in diagrams]
                         positions = random.sample(range(1, 17), 16)
                         for item, slot in zip(cards, positions):
@@ -3228,7 +3239,7 @@ elif page == "Learning Games":
                 else:
                     if run["phase"] == "memorize":
                         st.markdown("### Memorize the diagrams")
-                        st.caption("Look carefully at each diagram and its position. You have 3 seconds once you start the scan.")
+                        st.caption(tr('Study each diagram and its position carefully, then start the questions.'))
                         ordered = sorted(run["cards"], key=lambda item: item["slot"])
                         tiles = []
                         for item in ordered:
@@ -3237,12 +3248,7 @@ elif page == "Learning Games":
                                 '</div><div class="ms-name">' + esc(item["name"]) + '</div></div>'
                             )
                         st.markdown('<div class="ms-grid">' + ''.join(tiles) + '</div>', unsafe_allow_html=True)
-                        if st.button("Start 3-second scan", key="memory_sprint_scan", use_container_width=True):
-                            timer = st.empty()
-                            for remaining in (3, 2, 1):
-                                timer.progress((4 - remaining) / 3, text=f"Memorize the diagrams · {remaining}")
-                                _time.sleep(1)
-                            timer.empty()
+                        if st.button(tr('Ready - start questions'), key="memory_sprint_scan", use_container_width=True):
                             run["phase"] = "question"
                             st.rerun()
 
@@ -3250,7 +3256,7 @@ elif page == "Learning Games":
                         index = run["index"]
                         question = run["questions"][index]
                         st.progress(index / 16, text=f"Question {index + 1} of 16")
-                        st.markdown(f"### Which card showed the **{esc(question['name'])}**?")
+                        st.markdown(f"### {tr('Which card showed the')} **{esc(question['name'])}**?")
                         st.caption(f"Difficulty: {question['tier']} · Choose one numbered card.")
                         st.markdown('<div class="ms-grid">' + ''.join(
                             f'<div class="ms-tile"><div class="ms-number">{n:02d}</div></div>'
@@ -3274,13 +3280,13 @@ elif page == "Learning Games":
                         index = run["index"]
                         question = run["questions"][index]
                         if run["correct"]:
-                            st.success("Correct! +100 points")
+                            st.success(tr('Correct! +100 points'))
                         else:
-                            st.error(f"Not quite. The {question['name']} was card {question['slot']:02d}.")
+                            st.error(f"{tr('Not quite. The ')}{tr(question['name'])}{tr(' was card ')}{question['slot']:02d}.")
                         st.markdown(f"**Your choice:** Card {run['selected']:02d} · **Correct card:** {question['slot']:02d}")
                         st.markdown(f"**Score:** {run['score'] * 100} points")
-                        st.progress((index + 1) / 16, text=f"Completed {index + 1} of 16 questions")
-                        if st.button("Next question →", key="memory_next", use_container_width=True):
+                        st.progress((index + 1) / 16, text=f"{tr('Completed ')}{index + 1}{tr(' of 16 questions')}")
+                        if st.button(tr('Next question →'), key="memory_next", use_container_width=True):
                             run["index"] += 1
                             run["selected"] = None
                             if run["index"] >= 16:
@@ -3301,14 +3307,14 @@ elif page == "Learning Games":
                         points = run["score"] * 100
                         accuracy = round(run["score"] * 100 / 16)
                         st.balloons()
-                        st.markdown("### Challenge complete!")
-                        st.metric("Total points", f"{points:,} / 1,600")
+                        st.markdown("### " + tr("Challenge complete!"))
+                        st.metric(tr('Total points'), f"{points:,} / 1,600")
                         c1, c2 = st.columns(2)
                         c1.metric("Correct answers", f"{run['score']} / 16")
                         c2.metric("Accuracy", f"{accuracy}%")
                         st.progress(run["score"] / 16, text="Your final accuracy")
-                        st.caption("Your completed run has been added to your existing progress records.")
-                        if st.button("Play again", key="memory_play_again", use_container_width=True):
+                        st.caption(tr('Your completed run has been added to your existing progress records.'))
+                        if st.button(tr('Play again'), key="memory_play_again", use_container_width=True):
                             st.session_state.memory_sprint_run = None
                             st.rerun()
             elif game == "Quick maths":
@@ -3317,91 +3323,615 @@ elif page == "Learning Games":
                     st.session_state.math_game = {"a": a, "b": b, "answer": a*b}
                 m = st.session_state.math_game
                 st.markdown(f"### ⚡ {m['a']} × {m['b']} = ?")
-                guess = st.number_input("Your answer", min_value=0, max_value=1000, step=1, key="math_guess")
-                if st.button("Check answer", key="check_math_game"):
-                    if int(guess) == m["answer"]: st.success("Correct. Your calculation speed is improving!")
-                    else: st.info("Not quite. Try again, or generate a new question.")
-                if st.button("New maths question", key="new_math_game"):
+                guess = st.number_input(tr('Your answer'), min_value=0, max_value=1000, step=1, key="math_guess")
+                if st.button(tr('Check answer'), key="check_math_game"):
+                    if int(guess) == m["answer"]: st.success(tr('Correct. Your calculation speed is improving!'))
+                    else: st.info(tr('Not quite. Try again, or generate a new question.'))
+                if st.button(tr('New maths question'), key="new_math_game"):
                     a, b = random.randint(2, 15), random.randint(2, 12)
                     st.session_state.math_game = {"a": a, "b": b, "answer": a*b}
                     st.rerun()
 
             elif game == "Science word scramble":
-                pairs = [("chlorophyll", "Green pigment that helps plants absorb light"), ("gravity", "Attractive force between masses"),
-                         ("evaporation", "Liquid changing into vapour"), ("friction", "Force that opposes motion"),
-                         ("condensation", "Gas changing into liquid")]
+                pairs = [
+                    ("chlorophyll", "Green pigment that helps plants absorb light"),
+                    ("gravity", "Attractive force between masses"),
+                    ("evaporation", "Liquid changing into vapour"),
+                    ("friction", "Force that opposes motion"),
+                    ("condensation", "Gas changing into liquid"),
+                    ("photosynthesis", "Process by which plants make food"),
+                    ("oxygen", "Gas needed for respiration"),
+                    ("hydrogen", "Lightest chemical element"),
+                    ("molecule", "Two or more atoms chemically bonded"),
+                    ("atom", "Smallest unit of an element"),
+                    ("nucleus", "Control centre of a cell"),
+                    ("ecosystem", "Living things interacting with their environment"),
+                    ("magnetism", "Force associated with magnets"),
+                    ("energy", "Ability to do work"),
+                    ("density", "Mass per unit volume"),
+                    ("melting", "Solid changing into liquid"),
+                    ("freezing", "Liquid changing into solid"),
+                    ("boiling", "Rapid change from liquid to gas"),
+                    ("precipitation", "Water falling from clouds"),
+                    ("respiration", "Process of releasing energy from food"),
+                    ("habitat", "Natural home of an organism"),
+                    ("bacteria", "Microscopic single-celled organisms"),
+                    ("mineral", "Naturally occurring inorganic substance"),
+                    ("sediment", "Small particles deposited by water or wind"),
+                    ("orbit", "Path followed by an object around another"),
+                    ("planet", "Large body that orbits a star"),
+                    ("telescope", "Instrument used to observe distant objects"),
+                    ("circuit", "Complete path for electric current"),
+                    ("conductor", "Material that allows electricity to flow"),
+                    ("insulator", "Material that resists electric current")
+                ]
                 if "scramble" not in st.session_state:
                     word, clue = random.choice(pairs)
                     st.session_state.scramble = {"word": word, "clue": clue}
                 item = st.session_state.scramble
                 scrambled = "".join(random.sample(item["word"], len(item["word"])))
                 st.markdown(f"### 🧩 Unscramble: `{scrambled}`")
-                st.caption("Clue: " + item["clue"])
-                guess = st.text_input("Your word", key="scramble_guess")
-                if st.button("Check word", key="check_scramble"):
-                    if guess.strip().lower() == item["word"]: st.success("Correct! Science vocabulary unlocked.")
-                    else: st.info("Not quite. Use the clue and try again.")
-                if st.button("New word", key="new_scramble"):
+                st.caption(tr("Clue: ") + item["clue"])
+                guess = st.text_input(tr('Your word'), key="scramble_guess")
+                if st.button(tr('Check word'), key="check_scramble"):
+                    if guess.strip().lower() == item["word"]: st.success(tr('Correct! Science vocabulary unlocked.'))
+                    else: st.info(tr('Not quite. Use the clue and try again.'))
+                if st.button(tr('New word'), key="new_scramble"):
                     word, clue = random.choice(pairs)
                     st.session_state.scramble = {"word": word, "clue": clue}
                     st.rerun()
 
-            else:  # Cipher Heist — standalone 2D Pygame experience
-                st.markdown("""
-                <style>
-                .heist-banner{padding:22px;border-radius:18px;background:linear-gradient(120deg,#102b42,#18213d 62%,#34244d);border:1px solid rgba(95,205,220,.25);color:#f4f8ff}
-                .heist-banner .eyebrow{font-size:.68rem;font-weight:800;letter-spacing:1.5px;color:#71e2dc}
-                .heist-banner h2{margin:.45rem 0;font-size:1.65rem}
-                .heist-banner p{margin:0;color:#c1d0e3;max-width:650px}
-                </style>
-                <div class="heist-banner"><div class="eyebrow">2D PUZZLE ADVENTURE · PYGAME</div>
-                <h2>🔐 Cipher Heist: The Knowledge Vault</h2>
-                <p>Enter a hand-built 2D vault world. Crack five security layers using patterns, number ciphers and logic. Earn points, use one hint token, and unlock the vault.</p></div>
-                """, unsafe_allow_html=True)
-                game_script = APP_DIR / "CipherHeist_Enhanced.py"
-                result_file = DATA_DIR / "cipher_heist_result.json"
-                left, right = st.columns(2)
-                with left:
-                    st.markdown("**MISSION BRIEFING**")
-                    st.write("• 5 illustrated puzzle rooms")
-                    st.write("• Keyboard and mouse controls")
-                    st.write("• 20 points per clean solve; 10 with a hint")
-                    st.write("• Your completed score can be imported into Progress")
-                with right:
-                    st.markdown("**BEFORE YOU PLAY**")
-                    st.write("The game opens in a separate desktop window. Keep LifeBridgeAI running in the background.")
-                    st.caption("First-time setup requires the free Pygame package.")
-                if st.button("🚀 Launch 2D Cipher Heist", type="primary", use_container_width=True, key="launch_pygame_cipher"):
-                    if not game_script.exists():
-                        st.error("cipher_heist_game.py is missing. Place it beside app.py in your LifeBridgeAI folder.")
+            else:  # EmojiQuest
+                with st.container(key='emojiquest_shell'):
+                    # EMOJIQUEST_DASHBOARD_STYLE_V1
+                    st.markdown("""
+                    <style>
+                    /* EMOJIQUEST LOCAL DESIGN ? dashboard-inspired emerald */
+                    .st-key-emojiquest_shell .emojiquest-disabled .stButton > button {
+                        min-height: 3rem;
+                        border-radius: 14px !important;
+                        border: 1px solid #78977B !important;
+                        background: linear-gradient(180deg,#477653 0%,#315B40 58%,#244B37 100%) !important;
+                        color: white !important;
+                        font-weight: 700 !important;
+                        box-shadow: 0 5px 0 #173B2B, 0 9px 19px rgba(30,62,43,.17), inset 0 1px 0 rgba(255,255,255,.22) !important;
+                        transition: transform .16s ease, box-shadow .16s ease !important;
+                    }
+                    .st-key-emojiquest_shell .emojiquest-disabled .stButton > button:hover {
+                        transform: translateY(-2px);
+                        filter: brightness(1.08);
+                        box-shadow: 0 7px 0 #173B2B, 0 13px 23px rgba(30,62,43,.20) !important;
+                    }
+                    .st-key-emojiquest_shell .emojiquest-disabled .stButton > button:active {
+                        transform: translateY(3px);
+                        box-shadow: 0 2px 0 #173B2B !important;
+                    }
+                    .st-key-emojiquest_shell .stTextInput input {
+                        min-height: 3.1rem;
+                        border-radius: 14px !important;
+                        border: 1px solid #C9D9CB !important;
+                        background: white !important;
+                    }
+                    .st-key-emojiquest_shell .emojiquest-clue-card {
+                        position: relative;
+                        overflow: hidden;
+                        margin: 18px 0 24px;
+                        padding: 34px 14px !important;
+                        border: 1px solid rgba(255,255,255,.27);
+                        border-radius: 25px;
+                        background: radial-gradient(ellipse at 50% -15%,rgba(180,218,173,.28),transparent 58%), linear-gradient(145deg,#315B40 0%,#214833 55%,#173B2B 100%);
+                        color: white;
+                        box-shadow: 0 7px 0 #102D20, 0 16px 32px rgba(30,62,43,.17), inset 0 1px 0 rgba(255,255,255,.22);
+                        text-shadow: 0 3px 12px rgba(0,0,0,.15);
+                    }
+                    .st-key-emojiquest_shell [data-testid="stProgressBar"] {
+                        padding: 4px;
+                        border-radius: 30px;
+                        background: #E6EEE6;
+                    }
+                    .st-key-emojiquest_shell [data-testid="stProgressBar"] > div > div {
+                        border-radius: 30px;
+                        background: linear-gradient(90deg,#78977B,#315B40);
+                    }
+                    .st-key-emojiquest_shell [data-testid="stMetric"] {
+                        padding: 13px 15px;
+                        border: 1px solid #E1EAE1;
+                        border-radius: 15px;
+                        background: linear-gradient(145deg,#FFFFFF,#F1F6F0);
+                        box-shadow: 0 5px 15px rgba(38,51,43,.055);
+                    }
+                    @media(max-width:640px) {
+                        .st-key-emojiquest_shell .emojiquest-clue-card {
+                            padding: 27px 10px !important;
+                            border-radius: 21px;
+                        }
+                    }
+                    </style>
+                    """, unsafe_allow_html=True)
+                    # EMOJIQUEST_REPLACEMENT_V1
+                    import random
+                    import re
+
+
+                    # EMOJIQUEST_LIQUID_EMERALD_V1
+                    st.markdown("""
+                    <style>
+                    .stApp:has(.emojiquest-scope) .main {
+                        background:
+                            radial-gradient(ellipse at 50% 0%, rgba(87,190,139,.12), transparent 48%),
+                            linear-gradient(180deg,#F5FAF6 0%,#F9FBF9 55%,#F1F7F2 100%);
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stMainBlockContainer"] {
+                        padding-top: 1.8rem;
+                        max-width: 1050px;
+                    }
+                    .emojiquest-scope { height: 0; overflow: hidden; }
+
+                    .emojiquest-hero {
+                        position: relative;
+                        overflow: hidden;
+                        padding: 28px 30px;
+                        margin: 4px 0 24px;
+                        border-radius: 28px;
+                        color: #F2FFF7;
+                        border: 1px solid rgba(255,255,255,.22);
+                        background:
+                            radial-gradient(ellipse at 88% 0%,rgba(126,255,190,.24),transparent 42%),
+                            radial-gradient(ellipse at 0% 100%,rgba(48,139,99,.35),transparent 48%),
+                            linear-gradient(135deg,#102E24,#174C38 55%,#216849);
+                        box-shadow:
+                            0 22px 48px rgba(25,76,53,.18),
+                            inset 0 1px 0 rgba(255,255,255,.24),
+                            inset 0 -2px 5px rgba(0,0,0,.14);
+                    }
+                    .emojiquest-hero:after {
+                        content:"";
+                        position:absolute;
+                        width:230px;height:230px;
+                        right:-85px;top:-125px;
+                        border-radius:50%;
+                        border:1px solid rgba(220,255,235,.16);
+                        box-shadow:0 0 0 24px rgba(220,255,235,.035),
+                                   0 0 0 52px rgba(220,255,235,.025);
+                        pointer-events:none;
+                    }
+                    .emojiquest-kicker {
+                        color:#A9EBC5;
+                        font-size:11px;
+                        font-weight:800;
+                        letter-spacing:2.4px;
+                        text-transform:uppercase;
+                    }
+                    .emojiquest-title {
+                        color:#F4FFF8;
+                        font-size:clamp(30px,5vw,43px);
+                        line-height:1.08;
+                        letter-spacing:-1.8px;
+                        font-weight:850;
+                        margin:10px 0 8px;
+                    }
+                    .emojiquest-subtitle {
+                        color:rgba(235,255,243,.76);
+                        font-size:14px;
+                        line-height:1.65;
+                        max-width:520px;
+                    }
+                    .emojiquest-clue-card {
+                        position:relative;
+                        overflow:hidden;
+                        display:flex;
+                        min-height:205px;
+                        align-items:center;
+                        justify-content:center;
+                        flex-direction:column;
+                        gap:16px;
+                        margin:15px 0 22px;
+                        padding:30px 18px;
+                        border-radius:30px;
+                        border:1px solid rgba(255,255,255,.95);
+                        background:
+                            radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.98),transparent 58%),
+                            linear-gradient(145deg,#F0FAF3,#DCEFE2 52%,#EAF5EC);
+                        box-shadow:
+                            0 18px 38px rgba(38,91,60,.12),
+                            0 4px 10px rgba(38,91,60,.07),
+                            inset 0 2px 3px rgba(255,255,255,.95),
+                            inset 0 -3px 7px rgba(55,118,77,.08);
+                    }
+                    .emojiquest-clue-card:before {
+                        content:"";
+                        position:absolute;
+                        inset:7px;
+                        border-radius:23px;
+                        border:1px solid rgba(87,151,108,.17);
+                        pointer-events:none;
+                    }
+                    .emojiquest-clue-label {
+                        color:#648773;
+                        font-size:10px;
+                        font-weight:850;
+                        letter-spacing:2.5px;
+                        text-transform:uppercase;
+                    }
+                    .emojiquest-clue {
+                        color:#173F2D;
+                        font-size:clamp(48px,8vw,76px);
+                        line-height:1.35;
+                        letter-spacing:5px;
+                        text-align:center;
+                        filter:drop-shadow(0 5px 3px rgba(36,90,56,.13));
+                        animation:emojiquestFloat 3.8s ease-in-out infinite;
+                    }
+                    @keyframes emojiquestFloat {
+                        0%,100% { transform:translateY(0); }
+                        50% { transform:translateY(-4px); }
+                    }
+                    .emojiquest-section-title {
+                        color:#244B35;
+                        font-size:21px;
+                        font-weight:800;
+                        letter-spacing:-.5px;
+                        margin:8px 0 5px;
+                    }
+                    .emojiquest-progress-label {
+                        color:#567765;
+                        font-size:11px;
+                        font-weight:800;
+                        letter-spacing:1.5px;
+                        text-transform:uppercase;
+                        margin:12px 0 5px;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stProgress"] > div > div {
+                        background:linear-gradient(90deg,#2F9D69,#7BE5A7,#B0F3C7);
+                        border-radius:99px;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stProgress"] > div {
+                        background:#DDECE1;
+                        border-radius:99px;
+                        height:9px;
+                    }
+                    .stApp:has(.emojiquest-scope) .emojiquest-disabled .stButton > button {
+                        position:relative;
+                        overflow:hidden;
+                        min-height:49px;
+                        padding:10px 20px;
+                        border-radius:17px;
+                        border:1px solid rgba(255,255,255,.66);
+                        color:#F5FFF8;
+                        font-weight:800;
+                        letter-spacing:.15px;
+                        background:
+                            linear-gradient(180deg,rgba(255,255,255,.27),transparent 48%),
+                            linear-gradient(135deg,#43B77C,#168354 58%,#106744);
+                        box-shadow:
+                            0 7px 0 #0D5C3B,
+                            0 11px 21px rgba(25,119,75,.22),
+                            inset 0 1px 0 rgba(255,255,255,.48),
+                            inset 0 -2px 3px rgba(0,0,0,.13);
+                        transition:transform .16s ease,box-shadow .16s ease,filter .16s ease;
+                    }
+                    .stApp:has(.emojiquest-scope) .emojiquest-disabled .stButton > button:hover {
+                        color:#FFFFFF;
+                        border-color:rgba(255,255,255,.8);
+                        filter:brightness(1.08) saturate(1.08);
+                        transform:translateY(-2px);
+                        box-shadow:
+                            0 9px 0 #0D5C3B,
+                            0 15px 25px rgba(25,119,75,.25),
+                            inset 0 1px 0 rgba(255,255,255,.55);
+                    }
+                    .stApp:has(.emojiquest-scope) .emojiquest-disabled .stButton > button:active {
+                        transform:translateY(4px);
+                        box-shadow:
+                            0 2px 0 #0D5C3B,
+                            0 5px 10px rgba(25,119,75,.17),
+                            inset 0 2px 4px rgba(0,0,0,.12);
+                    }
+                    .stApp:has(.emojiquest-scope) .stTextInput input {
+                        min-height:53px;
+                        border-radius:16px !important;
+                        border:1px solid #C9DFD0 !important;
+                        background:rgba(255,255,255,.88) !important;
+                        color:#173F2D !important;
+                        box-shadow:0 5px 15px rgba(40,90,58,.06),
+                                   inset 0 1px 2px rgba(255,255,255,.9);
+                    }
+                    .stApp:has(.emojiquest-scope) .stTextInput input:focus {
+                        border-color:#50B982 !important;
+                        box-shadow:0 0 0 3px rgba(72,183,122,.14) !important;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stSelectbox"] > div > div {
+                        border-radius:15px;
+                        border-color:#C9DFD0;
+                        background:rgba(255,255,255,.9);
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stMetric"] {
+                        padding:15px 16px;
+                        border:1px solid #DCEBE0;
+                        border-radius:19px;
+                        background:linear-gradient(145deg,#FFFFFF,#F0F8F2);
+                        box-shadow:0 8px 20px rgba(38,91,60,.07),
+                                   inset 0 1px 0 #FFFFFF;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stMetricLabel"] {
+                        color:#668574;
+                        font-weight:750;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stMetricValue"] {
+                        color:#194C33;
+                        font-weight:850;
+                    }
+                    .stApp:has(.emojiquest-scope) [data-testid="stAlert"] {
+                        border-radius:16px;
+                    }
+                    .stApp:has(.emojiquest-scope) hr {
+                        border-color:#DCEBE0;
+                    }
+                    @media(max-width:640px) {
+                        .stApp:has(.emojiquest-scope) [data-testid="stMainBlockContainer"] {
+                            padding-left:1rem;
+                            padding-right:1rem;
+                            padding-top:1rem;
+                        }
+                        .emojiquest-hero {
+                            padding:23px 20px;
+                            border-radius:23px;
+                        }
+                        .emojiquest-clue-card {
+                            min-height:175px;
+                            padding:24px 12px;
+                            border-radius:24px;
+                        }
+                        .emojiquest-clue-card:before { border-radius:18px; }
+                        .stApp:has(.emojiquest-scope) .emojiquest-disabled .stButton > button {
+                            border-radius:15px;
+                        }
+                    }
+                    @media(prefers-reduced-motion:reduce) {
+                        .emojiquest-clue { animation:none; }
+                        .stApp:has(.emojiquest-scope) .emojiquest-disabled .stButton > button {
+                            transition:none;
+                        }
+                    }
+                    </style>
+                    <div class="emojiquest-scope"></div>
+                    """, unsafe_allow_html=True)
+
+                    st.markdown("""
+                    <div class="emojiquest-hero">
+                        <div class="emojiquest-kicker">LIFEBRIDGEAI &nbsp; / &nbsp; ARCADE SERIES</div>
+                        <div class="emojiquest-title">EmojiQuest</div>
+                        <div class="emojiquest-subtitle">
+                            Think beyond the symbols. Decode clever emoji clues,
+                            discover hidden countries and words, and build your streak.
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                    def normalize_emojiquest(value):
+                        return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+                    def em(codes):
+                        return "".join(chr(int(code, 16)) for code in codes.split())
+
+                    def make_clue(codes, answer, hint):
+                        return (em(codes), answer, hint)
+
+                    emojiquest_bank = {
+                        "Easy": [
+                            make_clue("1F9CA 1F3DD", "Iceland", "A country whose name sounds like ice + land."),
+                            make_clue("1F327 1F38A", "Rainbow", "A colourful arc that can appear after rain."),
+                            make_clue("2600 FE0F 1F33B", "Sunflower", "A bright flower associated with the sun."),
+                            make_clue("2B50 1F41F", "Starfish", "A sea creature named after something in the sky."),
+                            make_clue("1F525 1F98B", "Firefly", "A tiny insect that can glow."),
+                            make_clue("2744 FE0F 1F9D1", "Snowman", "A winter figure made from snow."),
+                            make_clue("1F9B7 1F9F9", "Toothbrush", "Something used to clean your teeth."),
+                            make_clue("1F9B6 1F3C8", "Football", "A popular team sport."),
+                            make_clue("1F95E 1F370", "Pancake", "A flat breakfast food."),
+                            make_clue("1F9C8 1F98B", "Butterfly", "A colourful insect with wings."),
+                            make_clue("1F30A 1F40E", "Seahorse", "A small sea animal."),
+                            make_clue("1F4D6 1F41B", "Bookworm", "A word for someone who loves reading."),
+                            make_clue("1F964 1F370", "Cupcake", "A small cake baked in a paper cup.")
+                        ],
+                        "Medium": [
+                            make_clue("1F511 1F5A5 FE0F", "Keyboard", "A device used to type on a computer."),
+                            make_clue("1F4DD 1F4D6", "Notebook", "A place to write notes."),
+                            make_clue("1F319 1F4A1", "Moonlight", "The light seen at night from the moon."),
+                            make_clue("1F4A7 1F4A7 2B07 FE0F", "Waterfall", "Water flowing over a steep edge."),
+                            make_clue("1F9FA 1F3C0", "Basketball", "A sport played with a ball and a hoop."),
+                            make_clue("1F409 1F98B", "Dragonfly", "An insect with a long body and large wings."),
+                            make_clue("1F3E0 1F98B", "Housefly", "A common insect often found indoors."),
+                            make_clue("1F327 1F9E5", "Raincoat", "Clothing worn in wet weather."),
+                            make_clue("1F9C3 1F41F", "Jellyfish", "A soft-bodied sea animal."),
+                            make_clue("1F332 1F34E", "Pineapple", "A tropical fruit. Think pine + apple."),
+                            make_clue("1F375 1F3FA", "Teapot", "A container used to brew tea."),
+                            make_clue("1F4E8 1F4E6", "Mailbox", "A place where letters are delivered."),
+                            make_clue("1F9B7 1F4A7", "Toothpaste", "A product used when brushing teeth.")
+                        ],
+                        "Hard": [
+                            make_clue("1F986", "Turkey", "The name of a country is also the name of a bird."),
+                            make_clue("1F336 FE0F", "Chile", "A country's name is also a type of spicy pepper."),
+                            make_clue("1F9CA 1F3DD", "Iceland", "Its name combines frozen water and land."),
+                            make_clue("1F7E2 1F3DD", "Greenland", "Its name combines a colour and land."),
+                            make_clue("1F981 1F306", "Singapore", "Think of the famous lion city."),
+                            make_clue("1F3DC FE0F 1F53A", "Egypt", "Think of deserts and ancient pyramids."),
+                            make_clue("1F998", "Australia", "A country famous for this hopping animal."),
+                            make_clue("1F5FE", "Japan", "The emoji shows this country's map."),
+                            make_clue("1F341", "Canada", "A maple leaf is a well-known national symbol."),
+                            make_clue("26BD 1F389", "Brazil", "Think football and colourful celebrations."),
+                            make_clue("1F5FC 1F950", "France", "Think of a famous tower and a pastry."),
+                            make_clue("1F32E 1F3BA", "Mexico", "Think tacos and lively music."),
+                            make_clue("1F9F5 1F469 1F3DD", "Netherlands", "The clue starts with net, then her, then lands.")
+                        ],
+                        "Expert": [
+                            make_clue("1F9E0 26C8 FE0F", "Brainstorm", "A creative idea session: brain + storm."),
+                            make_clue("1F319 1F6B6", "Moonwalk", "A famous dance move: moon + walk."),
+                            make_clue("1F480 1F4C5", "Deadline", "The final date for completing something."),
+                            make_clue("1F7E2 1F3E0", "Greenhouse", "A glass building for growing plants; green + house."),
+                            make_clue("1F4A1 1F3E0", "Lighthouse", "A tower that guides ships at night."),
+                            make_clue("1F30D 1F4A5", "Earthquake", "A sudden shaking of the ground."),
+                            make_clue("2B50 1F441 FE0F", "Stargazing", "Looking up at stars in the night sky."),
+                            make_clue("1F9E0 1F4F1", "Headphone", "A listening device worn on your head."),
+                            make_clue("1F91A 1F9F3", "Handshake", "A greeting made with two hands."),
+                            make_clue("1F463 1F5A8 FE0F", "Footprint", "A mark left behind by a foot."),
+                            make_clue("2600 FE0F 1F4AD", "Daydream", "A pleasant chain of thoughts while awake."),
+                            make_clue("2B07 FE0F 1F9CD", "Understand", "A word that can be split into under + stand."),
+                            make_clue("1F550 1F4C6", "Timekeeper", "Someone or something that tracks time.")
+                        ]
+                    }
+
+                    if "emojiquest_run" not in st.session_state:
+                        st.session_state.emojiquest_run = None
+
+                    run = st.session_state.emojiquest_run
+
+                    if run is None:
+                        st.markdown("### Choose your challenge")
+                        level = st.selectbox(
+                            "Difficulty",
+                            ["Easy", "Medium", "Hard", "Expert"],
+                            key="emojiquest_level"
+                        )
+                        st.caption("Each round has 10 fresh clues. Hints reduce the points for that answer.")
+                        if st.button("Start EmojiQuest", type="primary", use_container_width=True):
+                            pool = emojiquest_bank[level]
+                            questions = random.sample(pool, min(10, len(pool)))
+                            st.session_state.emojiquest_run = {
+                                "level": level,
+                                "questions": questions,
+                                "index": 0,
+                                "score": 0,
+                                "coins": 0,
+                                "xp": 0,
+                                "streak": 0,
+                                "hints_used": [],
+                                "answered": False,
+                                "last_points": 0,
+                                "token": str(__import__("time").time_ns()),
+                                "saved": False
+                            }
+                            st.rerun()
+
                     else:
-                        try:
-                            subprocess.Popen([sys.executable, str(game_script)], cwd=str(APP_DIR))
-                            st.success("Cipher Heist launched. Finish the game in its separate window, then return here to import your score.")
-                        except Exception as exc:
-                            st.error(f"Could not launch Pygame: {exc}")
-                if st.button("📥 Import latest completed score", key="import_pygame_cipher"):
-                    if not result_file.exists():
-                        st.info("No completed game result found yet. Finish a run in the Pygame window first.")
-                    else:
-                        try:
-                            result = json.loads(result_file.read_text(encoding="utf-8"))
-                            run_id = str(result.get("run_id", ""))
-                            imported = st.session_state.get("cipher_imported_runs", [])
-                            if not run_id or run_id in imported:
-                                st.info("This result has already been imported.")
+                        questions = run["questions"]
+                        total = len(questions)
+                        index = run["index"]
+
+                        if index >= total:
+                            st.balloons()
+                            st.markdown("### Quest completed!")
+                            st.success("You decoded all the clues. Excellent work!")
+                            col1, col2, col3 = st.columns(3)
+                            col1.metric("Score", f'{run["score"]} / {total * 150}')
+                            col2.metric("Coins", run["coins"])
+                            col3.metric("XP earned", run["xp"])
+
+                            if not run["saved"]:
+                                execute(
+                                    "INSERT INTO attempts(student_id,topic,score,total,attempted_at) VALUES(?,?,?,?,?)",
+                                    (
+                                        student["student_id"],
+                                        "EmojiQuest - " + run["level"],
+                                        run["score"],
+                                        total * 150,
+                                        now_text()
+                                    )
+                                )
+                                run["saved"] = True
+                                st.success("Your result has been saved to your progress.")
+
+                            if st.button("Play again", type="primary", use_container_width=True):
+                                st.session_state.emojiquest_run = None
+                                st.rerun()
+
+                        else:
+                            question = questions[index]
+                            clue, answer, hint = question
+                            hint_used = index in run["hints_used"]
+
+                            st.progress(index / total)
+                            st.markdown(
+                                f'<div class="emojiquest-progress-label">'
+                                f'QUESTION {index + 1} OF {total} '
+                                f'&nbsp; / &nbsp; {run["level"].upper()} '
+                                f'&nbsp; / &nbsp; STREAK {run["streak"]}'
+                                f'</div>',
+                                unsafe_allow_html=True
+                            )
+                            st.markdown(
+                                '<div class="emojiquest-section-title">Decode the clue</div>'
+                                '<div class="emojiquest-clue-card">'
+                                '<div class="emojiquest-clue-label">Read the symbols</div>'
+                                '<div class="emojiquest-clue">' + clue + '</div>'
+                                '</div>',
+                                unsafe_allow_html=True
+                            )
+
+                            if not run["answered"]:
+                                if st.button(
+                                    "Show hint",
+                                    key=f'emojiquest_hint_{run["token"]}_{index}'
+                                ):
+                                    if index not in run["hints_used"]:
+                                        run["hints_used"].append(index)
+                                    st.rerun()
+
+                                if hint_used:
+                                    st.info("Hint: " + hint)
+
+                                answer_key = f'emojiquest_answer_{run["token"]}_{index}'
+                                guess = st.text_input(
+                                    "Your answer",
+                                    placeholder="Type the country or word...",
+                                    key=answer_key
+                                )
+
+                                if st.button(
+                                    "Check answer",
+                                    type="primary",
+                                    use_container_width=True,
+                                    key=f'emojiquest_check_{run["token"]}_{index}'
+                                ):
+                                    if not guess.strip():
+                                        st.warning("Enter your guess first.")
+                                    elif normalize_emojiquest(guess) == normalize_emojiquest(answer):
+                                        base = 70 if hint_used else 100
+                                        bonus = min(run["streak"] * 10, 50)
+                                        earned = base + bonus
+                                        run["score"] += earned
+                                        run["coins"] += max(5, earned // 10)
+                                        run["xp"] += 20
+                                        run["streak"] += 1
+                                        run["last_points"] = earned
+                                        run["answered"] = True
+                                        st.rerun()
+                                    else:
+                                        run["streak"] = 0
+                                        st.error("Not quite. Try another guess, or use the hint.")
+
                             else:
-                                score = max(0, min(100, int(result.get("score", 0))))
-                                if student:
-                                    execute("INSERT INTO attempts(student_id,topic,score,total,attempted_at) VALUES(?,?,?,?,?)",
-                                            (student["student_id"], "Cipher Heist: Pygame", score, 100, now_text()))
-                                    st.session_state.cipher_imported_runs = imported + [run_id]
-                                    st.success(f"Imported: {score}/100 points ({score}/100 points) saved to your progress.")
-                                else:
-                                    st.warning("Create a learner profile to save this score. The result file is still available.")
-                        except (OSError, ValueError, TypeError, KeyError) as exc:
-                            st.error(f"Could not read the game result: {exc}")
-                st.caption("Pygame is a separate desktop game window; the rest of LifeBridgeAI continues to run in Streamlit.")
+                                st.success(f"Correct! The answer is **{answer}**.")
+                                st.caption(f'+{run["last_points"]} points  |  +20 XP')
+                                if st.button(
+                                    "Next clue",
+                                    type="primary",
+                                    use_container_width=True,
+                                    key=f'emojiquest_next_{run["token"]}_{index}'
+                                ):
+                                    run["index"] += 1
+                                    run["answered"] = False
+                                    run["last_points"] = 0
+                                    st.rerun()
+
+                            st.divider()
+                            st.caption(
+                                f'Current score: {run["score"]}  |  '
+                                f'Coins: {run["coins"]}  |  XP: {run["xp"]}'
+                            )
+                            if st.button("Exit quest", key=f'emojiquest_exit_{run["token"]}'):
+                                st.session_state.emojiquest_run = None
+                                st.rerun()
+
 
 # ---------------------------- PAGE: PROGRESS ----------------------------
 
@@ -3991,8 +4521,8 @@ elif page == "Merycle Chatbot":
         box-shadow:
             0 3px 12px rgba(35,52,39,.075),
             0 1px 2px rgba(255,255,255,.95) inset !important;
-        backdrop-filter: blur(22px) saturate(150%) !important;
-        -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+        backdrop-filter: blur(10px) saturate(145%) !important;
+        -webkit-backdrop-filter: blur(10px) saturate(145%) !important;
         transition:
             border-color .2s ease,
             box-shadow .2s ease !important;
@@ -4322,8 +4852,8 @@ st.markdown(
         0 0 0 1px rgba(65,170,105,.08),
         0 12px 30px rgba(33,91,56,.13),
         0 24px 55px rgba(22,65,39,.18) !important;
-    backdrop-filter: blur(24px) saturate(155%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+    backdrop-filter: blur(10px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(145%) !important;
 }
 
 .st-key-merycle_quick_controls {
@@ -4359,8 +4889,8 @@ st.markdown(
         0 0 0 1px rgba(45,235,144,.12),
         0 5px 12px rgba(0,76,46,.13),
         0 0 17px rgba(35,230,132,.13) !important;
-    backdrop-filter: blur(18px) saturate(165%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+    backdrop-filter: blur(10px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(145%) !important;
     font-size: 11px !important;
     font-weight: 700 !important;
     letter-spacing: .08px !important;
@@ -4461,8 +4991,8 @@ st.markdown(
     box-shadow:
         0 1px 2px rgba(255,255,255,.9) inset,
         0 5px 16px rgba(41,91,55,.06) !important;
-    backdrop-filter: blur(16px) saturate(130%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+    backdrop-filter: blur(10px) saturate(130%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
 }
 
 .st-key-merycle_quick_messages_view [data-testid="stChatMessage"] {
@@ -4704,8 +5234,8 @@ st.markdown(
     box-shadow:
         0 3px 12px rgba(35,31,52,.075),
         0 1px 2px rgba(255,255,255,.95) inset !important;
-    backdrop-filter: blur(22px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+    backdrop-filter: blur(10px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(145%) !important;
     transition: border-color .2s ease, box-shadow .2s ease !important;
 }
 
@@ -4813,8 +5343,8 @@ st.markdown(
         0 3px 8px rgba(10,36,28,.28),
         inset 0 1px 2px rgba(255,255,255,.42),
         inset 0 -3px 7px rgba(8,35,25,.38) !important;
-    backdrop-filter: blur(16px) saturate(1.4) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(1.4) !important;
+    backdrop-filter: blur(10px) saturate(1.3) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(1.3) !important;
     font-size: 9px !important;
     font-weight: 750 !important;
     line-height: 1.2 !important;
@@ -4880,8 +5410,8 @@ st.markdown(
         0 2px 5px rgba(35,55,44,.06),
         inset 0 1.5px 2px rgba(255,255,255,.98),
         inset 0 -1px 2px rgba(106,120,111,.12) !important;
-    backdrop-filter: blur(24px) saturate(155%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+    backdrop-filter: blur(10px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(145%) !important;
 }
 
 /* Single horizontal composer row */
@@ -5085,65 +5615,58 @@ st.markdown(
     perspective-origin: 100% 100% !important;
 }
 
-/* Roll the emerald square left as the panel appears */
+/* Emerald launcher flips left as the glass panel opens */
 .st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
 .st-key-merycle_quick_toggle button {
     transform-origin: 50% 50% !important;
     backface-visibility: hidden !important;
-    animation: merycle-emerald-roll-in 680ms
-        cubic-bezier(.19, .82, .22, 1) both !important;
+    animation: merycle-emerald-roll-in 480ms
+        cubic-bezier(.22, .72, .2, 1) both !important;
 }
 
 @keyframes merycle-emerald-roll-in {
     0% {
         transform: perspective(700px) translateX(0)
             rotateY(0deg) rotateZ(0deg) scale(1);
-        filter: brightness(1);
     }
-    38% {
-        transform: perspective(700px) translateX(-17px)
-            rotateY(-105deg) rotateZ(-9deg) scale(.88);
-        filter: brightness(1.14);
+    45% {
+        transform: perspective(700px) translateX(-20px)
+            rotateY(-85deg) rotateZ(-8deg) scale(.92);
     }
-    72% {
+    78% {
         transform: perspective(700px) translateX(3px)
-            rotateY(12deg) rotateZ(2deg) scale(1.035);
-        filter: brightness(1.06);
+            rotateY(9deg) rotateZ(2deg) scale(1.025);
     }
     100% {
         transform: perspective(700px) translateX(0)
             rotateY(0deg) rotateZ(0deg) scale(1);
-        filter: brightness(1);
     }
 }
 
-/* Glass panel glides in just after the button starts rolling */
+/* Glass panel expands smoothly from the launcher */
 .st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
 .st-key-merycle_quick_panel {
     transform-origin: bottom right !important;
-    animation: merycle-glass-panel-enter 620ms
-        cubic-bezier(.18, .82, .22, 1) 110ms both !important;
-    will-change: transform, opacity, filter;
+    animation: merycle-glass-panel-enter 420ms
+        cubic-bezier(.18, .82, .22, 1) 100ms both !important;
+    will-change: transform, opacity;
 }
 
 @keyframes merycle-glass-panel-enter {
     0% {
         opacity: 0;
-        transform: translate3d(22px, 16px, 0)
-            scale(.94) rotateX(-3deg);
-        filter: blur(5px);
+        transform: translate3d(28px, 18px, 0)
+            scale(.90) rotateX(-4deg);
     }
-    65% {
+    68% {
         opacity: 1;
         transform: translate3d(-2px, -2px, 0)
-            scale(1.008) rotateX(0deg);
-        filter: blur(0);
+            scale(1.012) rotateX(0deg);
     }
     100% {
         opacity: 1;
         transform: translate3d(0, 0, 0)
             scale(1) rotateX(0deg);
-        filter: blur(0);
     }
 }
 
