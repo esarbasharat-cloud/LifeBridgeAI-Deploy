@@ -9,3 +9,5 @@ streamlit-webrtc==0.79.1
 
 requests==2.34.2
 truststore==0.10.5
+
+extra-streamlit-components==0.1.81

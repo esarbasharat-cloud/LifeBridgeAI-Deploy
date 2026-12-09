@@ -18,7 +18,9 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from agrobridge import render_agrobridge
+from merycle_studio import render_merycle_studio
 import streamlit as st
+import extra_streamlit_components as stx
 
 import streamlit as st
 
@@ -26,6 +28,21 @@ import streamlit as st
 # AI integrations are intentionally disabled; no API key is read or transmitted.
 
 APP_DIR = Path(__file__).resolve().parent
+
+SUPPORTED_LANGUAGES = {
+    "English": "English",
+    "Hindi": "\u0939\u093f\u0928\u094d\u0926\u0940",
+    "Punjabi": "\u0a2a\u0a70\u0a1c\u0a3e\u0a2c\u0a40",
+    "Persian": "\u0641\u0627\u0631\u0633\u06cc",
+    "Russian": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+    "Arabic": "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+    "French": "Fran\u00e7ais",
+    "Spanish": "Espa\u00f1ol",
+    "German": "Deutsch",
+    "Chinese": "\u4e2d\u6587",
+    "Japanese": "\u65e5\u672c\u8a9e",
+    "Urdu": "\u0627\u0631\u062f\u0648",
+}
 
 # Secure Gemini configuration
 load_dotenv(APP_DIR / ".env")
@@ -290,12 +307,29 @@ def init_db():
             updated_at TEXT NOT NULL,
             FOREIGN KEY(student_id) REFERENCES students(student_id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS merycle_conversations (
+            conversation_id TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            messages_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(student_id) REFERENCES students(student_id) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS accounts (
             username TEXT NOT NULL COLLATE NOCASE UNIQUE,
             student_id TEXT NOT NULL UNIQUE,
             password_salt TEXT NOT NULL,
             password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL,
+            FOREIGN KEY(student_id) REFERENCES students(student_id)
+                ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS login_sessions (
+            token_hash TEXT PRIMARY KEY,
+            student_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
             FOREIGN KEY(student_id) REFERENCES students(student_id)
                 ON DELETE CASCADE
         );
@@ -317,15 +351,74 @@ def execute(sql, params=()):
 
 init_db()
 
+cookie_manager = stx.CookieManager(key="lb_cookie_manager")
+
+# Allow the browser cookie component to complete its initial read
+# before deciding whether the visitor needs to log in.
+if "_lb_cookie_bootstrap" not in st.session_state:
+    st.session_state["_lb_cookie_bootstrap"] = True
+    st.stop()
+
+
+def issue_login_session(student_id):
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    created = datetime.now()
+    expires = created + timedelta(days=30)
+
+    execute(
+        "INSERT INTO login_sessions(token_hash,student_id,created_at,expires_at) VALUES(?,?,?,?)",
+        (token_hash, student_id, created.isoformat(), expires.isoformat()),
+    )
+
+    cookie_manager.set(
+        "lb_session",
+        token,
+        expires_at=expires,
+        same_site="lax",
+    )
+    st.session_state.student_id = student_id
+    st.session_state["_lb_session_token"] = token
+
+
+def restore_login_session():
+    if st.session_state.get("student_id"):
+        return
+
+    token = cookie_manager.get("lb_session")
+    if not token or not isinstance(token, str):
+        return
+
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    rows = query_all(
+        "SELECT student_id,expires_at FROM login_sessions WHERE token_hash=?",
+        (token_hash,),
+    )
+
+    if rows:
+        try:
+            expires = datetime.fromisoformat(rows[0]["expires_at"])
+            if expires > datetime.now():
+                st.session_state.student_id = rows[0]["student_id"]
+                st.session_state["_lb_session_token"] = token
+                return
+        except (TypeError, ValueError):
+            pass
+
+        execute("DELETE FROM login_sessions WHERE token_hash=?", (token_hash,))
+
+    cookie_manager.delete("lb_session")
+
+
 # ---------------------------- STYLE ----------------------------
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
 :root{--sage:#718C78;--sage-dark:#506B57;--paper:#FAFBF9;--ink:#26332B;--muted:#748078;--line:#E5EAE5}
-.stApp{background:var(--paper);color:var(--ink);font-family:'DM Sans',sans-serif}
+.stApp{background:var(--paper);color:var(--ink);font-family:'Noto Sans Gurmukhi','Noto Sans Arabic','Noto Sans Devanagari','Noto Sans','DM Sans',sans-serif}
 .block-container{max-width:1180px;padding-top:1.7rem;padding-bottom:3rem}
-h1,h2,h3{font-family:Manrope,sans-serif!important;color:var(--ink)!important;letter-spacing:-.5px}
+h1,h2,h3{font-family:'Noto Sans Gurmukhi','Noto Sans Arabic','Noto Sans Devanagari','Noto Sans',Manrope,sans-serif!important;color:var(--ink)!important;letter-spacing:-.5px}
 [data-testid="stSidebar"]{background:#F7F9F7;border-right:1px solid var(--line)}\n[data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border:1px solid var(--line);border-radius:15px;padding:10px;margin:8px 0}\n
 [data-testid="stSidebar"] *{color:var(--ink)}
 .stButton>button,.stFormSubmitButton>button{border-radius:10px;border:1px solid var(--sage);background:var(--sage);color:white;font-weight:650;min-height:2.55rem}
@@ -388,13 +481,37 @@ def create_student(name, grade, school, language):
         "INSERT INTO students(student_id,name,grade,school,language,created_at) VALUES(?,?,?,?,?,?)",
         (sid, name.strip(), grade, school.strip(), language, now_text()),
     )
-    st.session_state.student_id = sid
-    st.session_state.page = "Dashboard"
+    issue_login_session(sid)
+    set_page("Dashboard")
 
 
 def ensure_page():
+    allowed = {
+        "Dashboard", "Learning Studio", "AgroBridge",
+        "Merycle Chatbot", "MeryCle Studio", "My Profile", "Lesson Organizer",
+        "Note Maker", "Quiz Center", "Learning Games",
+        "Calculator", "Translator", "Progress Detector", "Leaderboard"
+    }
+    requested = st.query_params.get("page", "Dashboard")
+    if requested not in allowed:
+        requested = "Dashboard"
     if "page" not in st.session_state:
+        st.session_state.page = requested
+    elif st.session_state.page not in allowed:
         st.session_state.page = "Dashboard"
+
+
+def set_page(target):
+    allowed = {
+        "Dashboard", "Learning Studio", "AgroBridge",
+        "Merycle Chatbot", "MeryCle Studio", "My Profile", "Lesson Organizer",
+        "Note Maker", "Quiz Center", "Learning Games",
+        "Calculator", "Translator", "Progress Detector", "Leaderboard"
+    }
+    if target not in allowed:
+        target = "Dashboard"
+    st.session_state.page = target
+    st.query_params["page"] = target
 
 
 
@@ -428,8 +545,8 @@ def create_account(name, grade, school, language, username, password):
         )
         con.commit()
 
-    st.session_state.student_id = sid
-    st.session_state.page = "Dashboard"
+    issue_login_session(sid)
+    set_page("Dashboard")
 
 
 def login_account(username, password):
@@ -450,20 +567,363 @@ def login_account(username, password):
     ):
         return False
 
-    st.session_state.student_id = account["student_id"]
-    st.session_state.page = "Dashboard"
+    issue_login_session(account["student_id"])
+    set_page("Dashboard")
     return True
 
 
+restore_login_session()
 ensure_page()
 student = current_student()
 
+SIDEBAR_TRANSLATIONS = {
+    "Hindi": {
+        "Dashboard": "\u0921\u0948\u0936\u092c\u094b\u0930\u094d\u0921",
+        "Learning Studio": "\u0932\u0930\u094d\u0928\u093f\u0902\u0917 \u0938\u094d\u091f\u0942\u0921\u093f\u092f\u094b",
+        "Merycle Chatbot": "\u092e\u0947\u0930\u093f\u0915\u0932 \u091a\u0948\u091f\u092c\u0949\u091f",
+        "MeryCle Studio": "\u092e\u0947\u0930\u093f\u0915\u0932 \u0938\u094d\u091f\u0942\u0921\u093f\u092f\u094b",
+        "My Profile": "\u092e\u0947\u0930\u0940 \u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932",
+        "Your learning space": "\u0906\u092a\u0915\u093e \u0938\u0940\u0916\u0928\u0947 \u0915\u093e \u0938\u094d\u0925\u093e\u0928",
+        "Log out": "\u0932\u0949\u0917 \u0906\u0909\u091f",
+        "Create a learner profile to save your work.": "\u0905\u092a\u0928\u093e \u0915\u093e\u092e \u0938\u0939\u0947\u091c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u0932\u0930\u094d\u0928\u0930 \u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932 \u092c\u0928\u093e\u090f\u0902\u0964",
+    },
+    "Punjabi": {'Dashboard': 'ਡੈਸ਼ਬੋਰਡ', 'Learning Studio': 'ਸਿੱਖਣ ਸਟੂਡੀਓ', 'Merycle Chatbot': 'ਮੇਰੀਕਲ ਚੈਟਬੋਟ', 'MeryCle Studio': 'ਮੇਰੀਕਲ ਸਟੂਡੀਓ', 'My Profile': 'ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ', 'Your learning space': 'ਤੁਹਾਡੀ ਸਿੱਖਣ ਦੀ ਥਾਂ', 'Log out': 'ਲਾਗ ਆਉਟ', 'Create a learner profile to save your work.': 'ਆਪਣਾ ਕੰਮ ਸੰਭਾਲਣ ਲਈ ਸਿੱਖਿਆਰਥੀ ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ'},
+    "Russian": {
+        "Dashboard": "\u041f\u0430\u043d\u0435\u043b\u044c",
+        "Learning Studio": "\u041e\u0431\u0443\u0447\u0430\u044e\u0449\u0430\u044f \u0441\u0442\u0443\u0434\u0438\u044f",
+        "Merycle Chatbot": "\u0427\u0430\u0442-\u0431\u043e\u0442 Merycle",
+        "MeryCle Studio": "\u0421\u0442\u0443\u0434\u0438\u044f MeryCle",
+        "My Profile": "\u041c\u043e\u0439 \u043f\u0440\u043e\u0444\u0438\u043b\u044c",
+        "Your learning space": "\u0412\u0430\u0448\u0435 \u043f\u0440\u043e\u0441\u0442\u0440\u0430\u043d\u0441\u0442\u0432\u043e \u0434\u043b\u044f \u0443\u0447\u0451\u0431\u044b",
+        "Log out": "\u0412\u044b\u0439\u0442\u0438",
+        "Create a learner profile to save your work.": "\u0421\u043e\u0437\u0434\u0430\u0439\u0442\u0435 \u043f\u0440\u043e\u0444\u0438\u043b\u044c, \u0447\u0442\u043e\u0431\u044b \u0441\u043e\u0445\u0440\u0430\u043d\u044f\u0442\u044c \u0441\u0432\u043e\u044e \u0440\u0430\u0431\u043e\u0442\u0443.",
+    },
+    "French": {
+        "Dashboard": "Tableau de bord",
+        "Learning Studio": "Espace d'apprentissage",
+        "Merycle Chatbot": "Chatbot Merycle",
+        "MeryCle Studio": "Studio MeryCle",
+        "My Profile": "Mon profil",
+        "Your learning space": "Votre espace d'apprentissage",
+        "Log out": "Se d?connecter",
+        "Create a learner profile to save your work.": "Cr?ez un profil pour enregistrer votre travail.",
+    },
+    "Spanish": {
+        "Dashboard": "Panel",
+        "Learning Studio": "Estudio de aprendizaje",
+        "Merycle Chatbot": "Chatbot Merycle",
+        "MeryCle Studio": "Estudio MeryCle",
+        "My Profile": "Mi perfil",
+        "Your learning space": "Tu espacio de aprendizaje",
+        "Log out": "Cerrar sesi?n",
+        "Create a learner profile to save your work.": "Crea un perfil para guardar tu trabajo.",
+    },
+    "German": {
+        "Dashboard": "?bersicht",
+        "Learning Studio": "Lernstudio",
+        "Merycle Chatbot": "Merycle-Chatbot",
+        "MeryCle Studio": "MeryCle-Studio",
+        "My Profile": "Mein Profil",
+        "Your learning space": "Dein Lernbereich",
+        "Log out": "Abmelden",
+        "Create a learner profile to save your work.": "Erstelle ein Lernprofil, um deine Arbeit zu speichern.",
+    },
+    "Chinese": {
+        "Dashboard": "\u4eea\u8868\u677f",
+        "Learning Studio": "\u5b66\u4e60\u5de5\u4f5c\u5ba4",
+        "Merycle Chatbot": "Merycle \u804a\u5929\u673a\u5668\u4eba",
+        "MeryCle Studio": "MeryCle \u5de5\u4f5c\u5ba4",
+        "My Profile": "\u6211\u7684\u4e2a\u4eba\u8d44\u6599",
+        "Your learning space": "\u4f60\u7684\u5b66\u4e60\u7a7a\u95f4",
+        "Log out": "\u9000\u51fa\u767b\u5f55",
+        "Create a learner profile to save your work.": "\u521b\u5efa\u5b66\u4e60\u8005\u6863\u6848\u4ee5\u4fdd\u5b58\u4f60\u7684\u5b66\u4e60\u5185\u5bb9\u3002",
+    },
+    "Japanese": {
+        "Dashboard": "\u30c0\u30c3\u30b7\u30e5\u30dc\u30fc\u30c9",
+        "Learning Studio": "\u5b66\u7fd2\u30b9\u30bf\u30b8\u30aa",
+        "Merycle Chatbot": "Merycle \u30c1\u30e3\u30c3\u30c8\u30dc\u30c3\u30c8",
+        "MeryCle Studio": "MeryCle \u30b9\u30bf\u30b8\u30aa",
+        "My Profile": "\u30de\u30a4\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb",
+        "Your learning space": "\u3042\u306a\u305f\u306e\u5b66\u7fd2\u30b9\u30da\u30fc\u30b9",
+        "Log out": "\u30ed\u30b0\u30a2\u30a6\u30c8",
+        "Create a learner profile to save your work.": "\u5b66\u7fd2\u5185\u5bb9\u3092\u4fdd\u5b58\u3059\u308b\u306b\u306f\u5b66\u7fd2\u8005\u30d7\u30ed\u30d5\u30a3\u30fc\u30eb\u3092\u4f5c\u6210\u3057\u3066\u304f\u3060\u3055\u3044\u3002",
+    },
+    "Arabic": {
+        "Dashboard": "\u0644\u0648\u062d\u0629 \u0627\u0644\u062a\u062d\u0643\u0645",
+        "Learning Studio": "\u0627\u0633\u062a\u0648\u062f\u064a\u0648 \u0627\u0644\u062a\u0639\u0644\u0645",
+        "Merycle Chatbot": "\u062f\u0631\u062f\u0634\u0629 Merycle",
+        "MeryCle Studio": "\u0627\u0633\u062a\u0648\u062f\u064a\u0648 MeryCle",
+        "My Profile": "\u0645\u0644\u0641\u064a \u0627\u0644\u0634\u062e\u0635\u064a",
+        "Your learning space": "\u0645\u0633\u0627\u062d\u062a\u0643 \u0644\u0644\u062a\u0639\u0644\u0645",
+        "Log out": "\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062e\u0631\u0648\u062c",
+        "Create a learner profile to save your work.": "\u0623\u0646\u0634\u0626 \u0645\u0644\u0641\u064b\u0627 \u0634\u062e\u0635\u064a\u064b\u0627 \u0644\u062d\u0641\u0638 \u0639\u0645\u0644\u0643.",
+    },
+    "Persian": {
+        "Dashboard": "\u067e\u06cc\u0634\u062e\u0648\u0627\u0646",
+        "Learning Studio": "\u0627\u0633\u062a\u0648\u062f\u06cc\u0648 \u06cc\u0627\u062f\u06af\u06cc\u0631\u06cc",
+        "Merycle Chatbot": "\u0686\u062a\u200c\u0628\u0627\u062a Merycle",
+        "MeryCle Studio": "\u0627\u0633\u062a\u0648\u062f\u06cc\u0648 MeryCle",
+        "My Profile": "\u067e\u0631\u0648\u0641\u0627\u06cc\u0644 \u0645\u0646",
+        "Your learning space": "\u0641\u0636\u0627\u06cc \u06cc\u0627\u062f\u06af\u06cc\u0631\u06cc \u0634\u0645\u0627",
+        "Log out": "\u062e\u0631\u0648\u062c",
+        "Create a learner profile to save your work.": "\u0628\u0631\u0627\u06cc \u0630\u062e\u06cc\u0631\u0647 \u06a9\u0627\u0631\u0647\u0627\u06cc\u062a\u0627\u0646 \u067e\u0631\u0648\u0641\u0627\u06cc\u0644 \u0627\u06cc\u062c\u0627\u062f \u06a9\u0646\u06cc\u062f.",
+    },
+    "Urdu": {
+        "Dashboard": "\u0688\u06cc\u0634 \u0628\u0648\u0631\u0688",
+        "Learning Studio": "\u0633\u06cc\u06a9\u06be\u0646\u06d2 \u06a9\u0627 \u0633\u0679\u0648\u0688\u06cc\u0648",
+        "Merycle Chatbot": "Merycle \u0686\u06cc\u0679 \u0628\u0627\u0679",
+        "MeryCle Studio": "MeryCle \u0633\u0679\u0648\u0688\u06cc\u0648",
+        "My Profile": "\u0645\u06cc\u0631\u06cc \u067e\u0631\u0648\u0641\u0627\u0626\u0644",
+        "Your learning space": "\u0622\u067e \u06a9\u0627 \u0633\u06cc\u06a9\u06be\u0646\u06d2 \u06a9\u0627 \u0645\u0642\u0627\u0645",
+        "Log out": "\u0644\u0627\u06af \u0622\u0624\u0679",
+        "Create a learner profile to save your work.": "\u0627\u067e\u0646\u0627 \u06a9\u0627\u0645 \u0645\u062d\u0641\u0648\u0638 \u06a9\u0631\u0646\u06d2 \u06a9\u06d2 \u0644\u06cc\u06d2 \u0644\u0631\u0646\u0631 \u067e\u0631\u0648\u0641\u0627\u0626\u0644 \u0628\u0646\u0627\u0626\u06cc\u06ba\u06d4",
+    },
+}
+
+
+DASHBOARD_TRANSLATIONS = {
+    "Hindi": {
+        "Explore your world": "\u0905\u092a\u0928\u0940 \u0926\u0941\u0928\u093f\u092f\u093e \u0915\u094b \u091c\u093e\u0928\u0947\u0902",
+        "Two meaningful domains. One place to move forward.": "\u0926\u094b \u092e\u0939\u0924\u094d\u0935\u092a\u0942\u0930\u094d\u0923 \u0915\u094d\u0937\u0947\u0924\u094d\u0930\u0964 \u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0915\u093e \u090f\u0915 \u092e\u0902\u091a\u0964",
+        "Your learning overview": "\u0906\u092a\u0915\u0940 \u092a\u0922\u093c\u093e\u0908 \u0915\u093e \u0935\u093f\u0935\u0930\u0923",
+        "A snapshot of your learning activity and progress.": "\u0906\u092a\u0915\u0940 \u092a\u0922\u093c\u093e\u0908 \u0914\u0930 \u092a\u094d\u0930\u0917\u0924\u093f \u0915\u0940 \u091d\u0932\u0915\u0964",
+        "Today's focus": "\u0906\u091c \u0915\u093e \u0932\u0915\u094d\u0937\u094d\u092f",
+        "Small steps, consistent progress.": "\u091b\u094b\u091f\u0947 \u0915\u0926\u092e, \u0928\u093f\u0930\u0902\u0924\u0930 \u092a\u094d\u0930\u0917\u0924\u093f\u0964",
+        "Add a study task": "\u092a\u0922\u093c\u093e\u0908 \u0915\u093e \u0915\u093e\u092e \u091c\u094b\u0921\u093c\u0947\u0902",
+        "Add task": "\u0915\u093e\u092e \u091c\u094b\u0921\u093c\u0947\u0902",
+        "Task added.": "\u0915\u093e\u092e \u091c\u094b\u0921\u093c \u0926\u093f\u092f\u093e \u0917\u092f\u093e\u0964",
+        "Enter a task title.": "\u0915\u093e\u092e \u0915\u093e \u0928\u093e\u092e \u0932\u093f\u0916\u0947\u0902\u0964",
+        "No tasks yet. Add your first study task above.": "\u0905\u092d\u0940 \u0915\u094b\u0908 \u0915\u093e\u092e \u0928\u0939\u0940\u0902\u0964 \u090a\u092a\u0930 \u0905\u092a\u0928\u093e \u092a\u0939\u0932\u093e \u092a\u0922\u093c\u093e\u0908 \u0915\u093e \u0915\u093e\u092e \u091c\u094b\u0921\u093c\u0947\u0902\u0964",
+        "Continue learning": "\u092a\u0922\u093c\u093e\u0908 \u091c\u093e\u0930\u0940 \u0930\u0916\u0947\u0902",
+        "Organise a lesson": "\u092a\u093e\u0920 \u0935\u094d\u092f\u0935\u0938\u094d\u0925\u093f\u0924 \u0915\u0930\u0947\u0902",
+        "Make revision notes": "\u0926\u094b\u0939\u0930\u093e\u0928\u0947 \u0915\u0947 \u0928\u094b\u091f\u094d\u0938 \u092c\u0928\u093e\u090f\u0902",
+        "Start a quiz": "\u0915\u094d\u0935\u093f\u091c\u093c \u0936\u0941\u0930\u0942 \u0915\u0930\u0947\u0902",
+        "Agriculture at a glance": "\u0915\u0943\u0937\u093f \u0915\u0940 \u090f\u0915 \u091d\u0932\u0915",
+        "Explore the tools available in your AgroBridge workspace.": "\u0905\u092a\u0928\u0947 AgroBridge \u0915\u093e\u0930\u094d\u092f\u0915\u094d\u0937\u0947\u0924\u094d\u0930 \u092e\u0947\u0902 \u0909\u092a\u0932\u092c\u094d\u0927 \u0914\u091c\u093c\u093e\u0930\u094b\u0902 \u0915\u094b \u091c\u093e\u0928\u0947\u0902\u0964",
+        "Open AgroBridge workspace": "AgroBridge \u0915\u093e\u0930\u094d\u092f\u0915\u094d\u0937\u0947\u0924\u094d\u0930 \u0916\u094b\u0932\u0947\u0902",
+
+        "Enter Learning Studio": "\u0932\u0930\u094d\u0928\u093f\u0902\u0917 \u0938\u094d\u091f\u0942\u0921\u093f\u092f\u094b \u092e\u0947\u0902 \u091c\u093e\u090f\u0902",
+        "Enter AgroBridge": "AgroBridge \u092e\u0947\u0902 \u091c\u093e\u090f\u0902",
+        "Student name": "\u091b\u093e\u0924\u094d\u0930 \u0915\u093e \u0928\u093e\u092e",
+        "Class / grade": "\u0915\u0915\u094d\u0937\u093e / \u0936\u094d\u0930\u0947\u0923\u0940",
+        "School (optional)": "\u0938\u094d\u0915\u0942\u0932 (\u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915)",
+        "Preferred language": "\u092a\u0938\u0902\u0926\u0940\u0926\u093e \u092d\u093e\u0937\u093e",
+        "Create my profile": "\u092e\u0947\u0930\u0940 \u092a\u094d\u0930\u094b\u092b\u093e\u0907\u0932 \u092c\u0928\u093e\u090f\u0902",
+        "Please enter your name.": "\u0915\u0943\u092a\u092f\u093e \u0905\u092a\u0928\u093e \u0928\u093e\u092e \u0926\u0930\u094d\u091c \u0915\u0930\u0947\u0902\u0964",
+        "Subject": "\u0935\u093f\u0937\u092f",
+        "e.g. Revise chemical reactions": "\u0909\u0926\u093e\u0939\u0930\u0923: \u0930\u093e\u0938\u093e\u092f\u0928\u093f\u0915 \u0905\u092d\u093f\u0915\u094d\u0930\u093f\u092f\u093e\u090f\u0901 \u0926\u094b\u0939\u0930\u093e\u090f\u0902",
+        "Done: ": "\u092a\u0942\u0930\u093e: ",
+        "Pending: ": "\u092c\u093e\u0915\u0940: ",
+        "Done": "\u092a\u0942\u0930\u093e",
+        "TASKS COMPLETED": "\u092a\u0942\u0930\u0947 \u0915\u093f\u090f \u0917\u090f \u0915\u093e\u0930\u094d\u092f",
+        "SAVED NOTES": "\u0938\u0939\u0947\u091c\u0947 \u0917\u090f \u0928\u094b\u091f\u094d\u0938",
+        "QUIZ ATTEMPTS": "\u0915\u094d\u0935\u093f\u091c\u093c \u092a\u094d\u0930\u092f\u093e\u0938",
+        "QUIZ ACCURACY": "\u0915\u094d\u0935\u093f\u091c\u093c \u0938\u091f\u0940\u0915\u0924\u093e",
+        "Leaf Disease Analysis": "\u092a\u0924\u094d\u0924\u094b\u0902 \u0915\u0947 \u0930\u094b\u0917 \u0915\u093e \u0935\u093f\u0936\u094d\u0932\u0947\u0937\u0923",
+        "Crop Health Reports": "\u092b\u0938\u0932 \u0938\u094d\u0935\u093e\u0938\u094d\u0925\u094d\u092f \u0930\u093f\u092a\u094b\u0930\u094d\u091f",
+        "Crop Monitoring": "\u092b\u0938\u0932 \u0915\u0940 \u0928\u093f\u0917\u0930\u093e\u0928\u0940",
+        "Treatment Guidance": "\u0909\u092a\u091a\u093e\u0930 \u0938\u0902\u092c\u0902\u0927\u0940 \u092e\u093e\u0930\u094d\u0917\u0926\u0930\u094d\u0936\u0928",
+        "Report history and monitoring history are not yet stored permanently.": "\u0930\u093f\u092a\u094b\u0930\u094d\u091f \u0914\u0930 \u0928\u093f\u0917\u0930\u093e\u0928\u0940 \u0915\u093e \u0907\u0924\u093f\u0939\u093e\u0938 \u0905\u092d\u0940 \u0938\u094d\u0925\u093e\u092f\u0940 \u0930\u0942\u092a \u0938\u0947 \u0938\u0939\u0947\u091c\u093e \u0928\u0939\u0940\u0902 \u091c\u093e\u0924\u093e\u0964",
+
+    },
+}
+
+PAGE_TRANSLATIONS = {
+    "Hindi": {
+        "Everything you need to explore ideas, build understanding": "\u0935\u093f\u091a\u093e\u0930\u094b\u0902 \u0915\u094b \u091c\u093e\u0928\u0928\u0947 \u0914\u0930 \u0938\u092e\u091d \u0935\u093f\u0915\u0938\u093f\u0924 \u0915\u0930\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f",
+        "and make every study session count": "\u0914\u0930 \u0939\u0930 \u092a\u0922\u093c\u093e\u0908 \u0915\u0947 \u0938\u092e\u092f \u0915\u093e \u0938\u0939\u0940 \u0909\u092a\u092f\u094b\u0917 \u0915\u0930\u0947\u0902",
+        "all in one place.": "\u0938\u092c \u0915\u0941\u091b \u090f\u0915 \u0939\u0940 \u091c\u0917\u0939 \u092a\u0930\u0964",
+        "Choose a space and pick up where your curiosity takes you.": "\u0905\u092a\u0928\u0940 \u092a\u0938\u0902\u0926 \u0915\u093e \u0938\u094d\u0925\u093e\u0928 \u091a\u0941\u0928\u0947\u0902 \u0914\u0930 \u0905\u092a\u0928\u0940 \u091c\u093f\u091c\u094d\u091e\u093e\u0938\u093e \u0915\u0947 \u0938\u093e\u0925 \u0938\u0940\u0916\u0924\u0947 \u0930\u0939\u0947\u0902\u0964",
+        "Note Maker": "\u0928\u094b\u091f\u094d\u0938 \u092c\u0928\u093e\u090f\u0901",
+        "Calculator": "\u0915\u0948\u0932\u094d\u0915\u0941\u0932\u0947\u091f\u0930",
+        "Translator": "\u0905\u0928\u0941\u0935\u093e\u0926\u0915",
+        "Progress": "\u092a\u094d\u0930\u0917\u0924\u093f",
+        "Leaderboard": "\u0932\u0940\u0921\u0930\u092c\u094b\u0930\u094d\u0921",
+        "Open": "\u0916\u094b\u0932\u0947\u0902",
+        "Your personal learning space": "\u0906\u092a\u0915\u093e \u0905\u092a\u0928\u093e \u0938\u0940\u0916\u0928\u0947 \u0915\u093e \u0938\u094d\u0925\u093e\u0928",
+        "Learn with clarity.": "\u0938\u092e\u091d\u0926\u093e\u0930\u0940 \u0938\u0947 \u0938\u0940\u0916\u0947\u0902\u0964",
+        "Grow with confidence.": "\u0906\u0924\u094d\u092e\u0935\u093f\u0936\u094d\u0935\u093e\u0938 \u0915\u0947 \u0938\u093e\u0925 \u0906\u0917\u0947 \u092c\u0922\u093c\u0947\u0902\u0964",
+        "The learning workspace": "\u0938\u0940\u0916\u0928\u0947 \u0915\u093e \u0915\u093e\u0930\u094d\u092f\u0915\u094d\u0937\u0947\u0924\u094d\u0930",
+        "Explore your tools": "\u0905\u092a\u0928\u0947 \u0914\u091c\u093c\u093e\u0930\u094b\u0902 \u0915\u094b \u091c\u093e\u0928\u0947\u0902",
+        "Lessons": "\u092a\u093e\u0920",
+        "Explore topics with guided lessons.": "\u092e\u093e\u0930\u094d\u0917\u0926\u0930\u094d\u0936\u093f\u0924 \u092a\u093e\u0920\u094b\u0902 \u0938\u0947 \u0935\u093f\u0937\u092f\u094b\u0902 \u0915\u094b \u0938\u092e\u091d\u0947\u0902\u0964",
+        "Create and organize revision notes.": "\u0926\u094b\u0939\u0930\u093e\u0928\u0947 \u0915\u0947 \u0928\u094b\u091f\u094d\u0938 \u092c\u0928\u093e\u090f\u0902 \u0914\u0930 \u0935\u094d\u092f\u0935\u0938\u094d\u0925\u093f\u0924 \u0930\u0916\u0947\u0902\u0964",
+        "Quiz Center": "\u0915\u094d\u0935\u093f\u091c\u093c \u0915\u0947\u0902\u0926\u094d\u0930",
+        "Practise questions and test your understanding.": "\u092a\u094d\u0930\u0936\u094d\u0928\u094b\u0902 \u0915\u093e \u0905\u092d\u094d\u092f\u093e\u0938 \u0915\u0930\u0947\u0902 \u0914\u0930 \u0905\u092a\u0928\u0940 \u0938\u092e\u091d \u091c\u093e\u0901\u091a\u0947\u0902\u0964",
+        "Work through everyday calculations.": "\u0930\u094b\u091c\u092e\u0930\u094d\u0930\u093e \u0915\u0940 \u0917\u0923\u0928\u093e\u090f\u0901 \u0939\u0932 \u0915\u0930\u0947\u0902\u0964",
+        "Translate text between languages.": "\u0905\u0932\u0917-\u0905\u0932\u0917 \u092d\u093e\u0937\u093e\u0913\u0902 \u092e\u0947\u0902 \u0932\u093f\u0916\u093e \u0939\u0941\u0906 \u092a\u093e\u0920 \u0905\u0928\u0941\u0935\u093e\u0926 \u0915\u0930\u0947\u0902\u0964",
+        "Learning Games": "\u0938\u0940\u0916\u0928\u0947 \u0915\u0947 \u0916\u0947\u0932",
+        "Learn through interactive games.": "\u0907\u0902\u091f\u0930\u0948\u0915\u094d\u091f\u093f\u0935 \u0916\u0947\u0932\u094b\u0902 \u0915\u0947 \u091c\u093c\u0930\u093f\u090f \u0938\u0940\u0916\u0947\u0902\u0964",
+        "Review your learning progress.": "\u0905\u092a\u0928\u0940 \u0938\u0940\u0916\u0928\u0947 \u0915\u0940 \u092a\u094d\u0930\u0917\u0924\u093f \u0926\u0947\u0916\u0947\u0902\u0964",
+        "My Profile": "\u092e\u0947\u0930\u0940 \u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932",
+        "Student name": "\u091b\u093e\u0924\u094d\u0930 \u0915\u093e \u0928\u093e\u092e",
+        "Student ID": "\u091b\u093e\u0924\u094d\u0930 \u0906\u0908\u0921\u0940",
+        "Class / grade": "\u0915\u0915\u094d\u0937\u093e",
+        "School (optional)": "\u0938\u094d\u0915\u0942\u0932 (\u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915)",
+        "Preferred language": "\u092a\u0938\u0902\u0926\u0940\u0926\u093e \u092d\u093e\u0937\u093e",
+        "Create profile": "\u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u092c\u0928\u093e\u090f\u0901",
+        "Enter your name.": "\u0905\u092a\u0928\u093e \u0928\u093e\u092e \u0926\u0930\u094d\u091c \u0915\u0930\u0947\u0902\u0964",
+        "Class": "\u0915\u0915\u094d\u0937\u093e",
+        "School": "\u0938\u094d\u0915\u0942\u0932",
+        "Not provided": "\u0928\u0939\u0940\u0902 \u0926\u093f\u092f\u093e \u0917\u092f\u093e",
+        "Profile created": "\u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u092c\u0928\u093e\u092f\u093e \u0917\u092f\u093e",
+        "Your information is stored locally in lifebridge_data/lifebridge.db on this computer.": "\u0906\u092a\u0915\u0940 \u091c\u093e\u0928\u0915\u093e\u0930\u0940 \u0907\u0938 \u0915\u0902\u092a\u094d\u092f\u0942\u091f\u0930 \u092a\u0930 lifebridge_data/lifebridge.db \u092e\u0947\u0902 \u0938\u094d\u0925\u093e\u0928\u0940\u092f \u0930\u0942\u092a \u0938\u0947 \u0938\u0941\u0930\u0915\u094d\u0937\u093f\u0924 \u0939\u0948\u0964",
+        "Update name": "\u0928\u093e\u092e \u092c\u0926\u0932\u0947\u0902",
+        "Update class": "\u0915\u0915\u094d\u0937\u093e \u092c\u0926\u0932\u0947\u0902",
+        "Update school": "\u0938\u094d\u0915\u0942\u0932 \u092c\u0926\u0932\u0947\u0902",
+        "Update language": "\u092d\u093e\u0937\u093e \u092c\u0926\u0932\u0947\u0902",
+        "Save profile": "\u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u0938\u0939\u0947\u091c\u0947\u0902",
+        "Profile updated.": "\u092a\u094d\u0930\u094b\u092b\u093c\u093e\u0907\u0932 \u0905\u092a\u0921\u0947\u091f \u0939\u094b \u0917\u092f\u093e\u0964",
+        "Name cannot be empty.": "\u0928\u093e\u092e \u0916\u093e\u0932\u0940 \u0928\u0939\u0940\u0902 \u0939\u094b \u0938\u0915\u0924\u093e\u0964",
+        "View learning rankings.": "\u0938\u0940\u0916\u0928\u0947 \u0915\u0940 \u0930\u0948\u0902\u0915\u093f\u0902\u0917 \u0926\u0947\u0916\u0947\u0902\u0964",
+    }
+}
+
+PAGE_TRANSLATIONS["Russian"] = {'Everything you need to explore ideas, build understanding': 'Всё необходимое, чтобы исследовать идеи и расширять понимание', 'and make every study session count': 'и проводить каждое учебное занятие с пользой', 'all in one place.': 'всё в одном месте.', 'Choose a space and pick up where your curiosity takes you.': 'Выберите раздел и следуйте за своим любопытством.', 'Note Maker': 'Создание заметок', 'Calculator': 'Калькулятор', 'Translator': 'Переводчик', 'Progress': 'Прогресс', 'Leaderboard': 'Таблица лидеров', 'Open': 'Открыть', 'Your personal learning space': 'Ваше личное пространство для обучения', 'Learn with clarity.': 'Учитесь с пониманием.', 'Grow with confidence.': 'Развивайтесь уверенно.', 'The learning workspace': 'Учебное пространство', 'Explore your tools': 'Изучите инструменты', 'Lessons': 'Уроки', 'Explore topics with guided lessons.': 'Изучайте темы с помощью пошаговых уроков.', 'Create and organize revision notes.': 'Создавайте и упорядочивайте конспекты для повторения.', 'Quiz Center': 'Центр викторин', 'Practise questions and test your understanding.': 'Решайте задания и проверяйте свои знания.', 'Work through everyday calculations.': 'Выполняйте повседневные вычисления.', 'Translate text between languages.': 'Переводите текст между языками.', 'Learning Games': 'Обучающие игры', 'Learn through interactive games.': 'Учитесь с помощью интерактивных игр.', 'Review your learning progress.': 'Следите за своим учебным прогрессом.', 'My Profile': 'Мой профиль', 'Student name': 'Имя ученика', 'Student ID': 'ID ученика', 'Class / grade': 'Класс', 'School (optional)': 'Школа (необязательно)', 'Preferred language': 'Предпочитаемый язык', 'Create profile': 'Создать профиль', 'Enter your name.': 'Введите своё имя.', 'Class': 'Класс', 'School': 'Школа', 'Not provided': 'Не указано', 'Profile created': 'Профиль создан', 'Your information is stored locally in lifebridge_data/lifebridge.db on this computer.': 'Ваша информация хранится локально на этом компьютере в файле lifebridge_data/lifebridge.db.', 'Update name': 'Изменить имя', 'Update class': 'Изменить класс', 'Update school': 'Изменить школу', 'Update language': 'Изменить язык', 'Save profile': 'Сохранить профиль', 'Profile updated.': 'Профиль обновлён.', 'Name cannot be empty.': 'Имя не может быть пустым.', 'View learning rankings.': 'Посмотрите учебный рейтинг.'}
+
+
+
+
+# Reuse existing Punjabi sidebar labels across shared page translations.
+_punjabi_shared = SIDEBAR_TRANSLATIONS.get("Punjabi", {})
+DASHBOARD_TRANSLATIONS.setdefault("Punjabi", {}).update(_punjabi_shared)
+PAGE_TRANSLATIONS.setdefault("Punjabi", {}).update(_punjabi_shared)
+
+
+
+# DASHBOARD_PUNJABI_EXTRA
+DASHBOARD_TRANSLATIONS.setdefault('Punjabi', {}).update({'Explore your world': 'ਆਪਣੀ ਦੁਨੀਆ ਦੀ ਖੋਜ ਕਰੋ', 'Two meaningful domains. One place to move forward.': 'ਦੋ ਅਹਿਮ ਖੇਤਰ। ਅੱਗੇ ਵਧਣ ਲਈ ਇੱਕੋ ਥਾਂ।', 'Your learning overview': 'ਤੁਹਾਡੀ ਸਿੱਖਣ ਦੀ ਝਲਕ', 'A snapshot of your learning activity and progress.': 'ਤੁਹਾਡੀਆਂ ਸਿੱਖਣ ਦੀਆਂ ਗਤੀਵਿਧੀਆਂ ਅਤੇ ਤਰੱਕੀ ਦੀ ਇੱਕ ਝਲਕ।', "Today's focus": 'ਅੱਜ ਦਾ ਧਿਆਨ', 'Small steps, consistent progress.': 'ਛੋਟੇ ਕਦਮ, ਲਗਾਤਾਰ ਤਰੱਕੀ।', 'Add a study task': 'ਪੜ੍ਹਾਈ ਦਾ ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ', 'Add task': 'ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ', 'Task added.': 'ਕੰਮ ਸ਼ਾਮਲ ਹੋ ਗਿਆ।', 'Enter a task title.': 'ਕੰਮ ਦਾ ਸਿਰਲੇਖ ਦਰਜ ਕਰੋ।', 'No tasks yet. Add your first study task above.': 'ਹਾਲੇ ਕੋਈ ਕੰਮ ਨਹੀਂ। ਉੱਪਰ ਆਪਣਾ ਪਹਿਲਾ ਪੜ੍ਹਾਈ ਦਾ ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ।', 'Continue learning': 'ਸਿੱਖਣਾ ਜਾਰੀ ਰੱਖੋ', 'Organise a lesson': 'ਪਾਠ ਨੂੰ ਵਿਵਸਥਿਤ ਕਰੋ', 'Make revision notes': 'ਦੁਹਰਾਈ ਲਈ ਨੋਟਸ ਬਣਾਓ', 'Start a quiz': 'ਕੁਇਜ਼ ਸ਼ੁਰੂ ਕਰੋ', 'Agriculture at a glance': 'ਖੇਤੀਬਾੜੀ ਦੀ ਇੱਕ ਝਲਕ', 'Explore the tools available in your AgroBridge workspace.': 'ਆਪਣੇ ਐਗਰੋਬ੍ਰਿਜ਼ ਕਾਰਜ-ਸਥਾਨ ਵਿੱਚ ਉਪਲਬਧ ਸਾਧਨਾਂ ਦੀ ਪੜਚੋਲ ਕਰੋ।', 'Open AgroBridge workspace': 'ਐਗਰੋਬ੍ਰਿਜ਼ ਕਾਰਜ-ਸਥਾਨ ਖੋਲ੍ਹੋ', 'Enter Learning Studio': 'ਲਰਨਿੰਗ ਸਟੂਡੀਓ ਵਿੱਚ ਜਾਓ', 'Enter AgroBridge': 'ਐਗਰੋਬ੍ਰਿਜ਼ ਵਿੱਚ ਜਾਓ', 'Student name': 'ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ', 'Class / grade': 'ਜਮਾਤ / ਗ੍ਰੇਡ', 'School (optional)': 'ਸਕੂਲ (ਵਿਕਲਪਿਕ)', 'Preferred language': 'ਪਸੰਦੀਦਾ ਭਾਸ਼ਾ', 'Create my profile': 'ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ', 'Please enter your name.': 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਨਾਮ ਦਰਜ ਕਰੋ।', 'Subject': 'ਵਿਸ਼ਾ', 'e.g. Revise chemical reactions': 'ਜਿਵੇਂ: ਰਸਾਇਣਕ ਕਿਰਿਆਵਾਂ ਦੁਹਰਾਓ', 'Done: ': 'ਪੂਰਾ: ', 'Pending: ': 'ਬਾਕੀ: ', 'Done': 'ਪੂਰਾ ਹੋਇਆ', 'TASKS COMPLETED': 'ਪੂਰੇ ਕੀਤੇ ਕੰਮ', 'SAVED NOTES': 'ਸੰਭਾਲੇ ਨੋਟਸ', 'QUIZ ATTEMPTS': 'ਕੁਇਜ਼ ਦੇ ਯਤਨ', 'QUIZ ACCURACY': 'ਕੁਇਜ਼ ਦੀ ਸ਼ੁੱਧਤਾ', 'Leaf Disease Analysis': 'ਪੱਤਿਆਂ ਦੀ ਬਿਮਾਰੀ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ', 'Crop Health Reports': 'ਫ਼ਸਲ ਦੀ ਸਿਹਤ ਰਿਪੋਰਟਾਂ', 'Crop Monitoring': 'ਫ਼ਸਲ ਦੀ ਨਿਗਰਾਨੀ', 'Treatment Guidance': 'ਇਲਾਜ ਸੰਬੰਧੀ ਮਾਰਗਦਰਸ਼ਨ', 'Report history and monitoring history are not yet stored permanently.': "ਰਿਪੋਰਟਾਂ ਅਤੇ ਨਿਗਰਾਨੀ ਦਾ ਇਤਿਹਾਸ ਹਾਲੇ ਸਥਾਈ ਤੌਰ 'ਤੇ ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾਂਦਾ।"})
+PAGE_TRANSLATIONS.setdefault('Punjabi', {}).update({'Explore your world': 'ਆਪਣੀ ਦੁਨੀਆ ਦੀ ਖੋਜ ਕਰੋ', 'Two meaningful domains. One place to move forward.': 'ਦੋ ਅਹਿਮ ਖੇਤਰ। ਅੱਗੇ ਵਧਣ ਲਈ ਇੱਕੋ ਥਾਂ।', 'Your learning overview': 'ਤੁਹਾਡੀ ਸਿੱਖਣ ਦੀ ਝਲਕ', 'A snapshot of your learning activity and progress.': 'ਤੁਹਾਡੀਆਂ ਸਿੱਖਣ ਦੀਆਂ ਗਤੀਵਿਧੀਆਂ ਅਤੇ ਤਰੱਕੀ ਦੀ ਇੱਕ ਝਲਕ।', "Today's focus": 'ਅੱਜ ਦਾ ਧਿਆਨ', 'Small steps, consistent progress.': 'ਛੋਟੇ ਕਦਮ, ਲਗਾਤਾਰ ਤਰੱਕੀ।', 'Add a study task': 'ਪੜ੍ਹਾਈ ਦਾ ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ', 'Add task': 'ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ', 'Task added.': 'ਕੰਮ ਸ਼ਾਮਲ ਹੋ ਗਿਆ।', 'Enter a task title.': 'ਕੰਮ ਦਾ ਸਿਰਲੇਖ ਦਰਜ ਕਰੋ।', 'No tasks yet. Add your first study task above.': 'ਹਾਲੇ ਕੋਈ ਕੰਮ ਨਹੀਂ। ਉੱਪਰ ਆਪਣਾ ਪਹਿਲਾ ਪੜ੍ਹਾਈ ਦਾ ਕੰਮ ਸ਼ਾਮਲ ਕਰੋ।', 'Continue learning': 'ਸਿੱਖਣਾ ਜਾਰੀ ਰੱਖੋ', 'Organise a lesson': 'ਪਾਠ ਨੂੰ ਵਿਵਸਥਿਤ ਕਰੋ', 'Make revision notes': 'ਦੁਹਰਾਈ ਲਈ ਨੋਟਸ ਬਣਾਓ', 'Start a quiz': 'ਕੁਇਜ਼ ਸ਼ੁਰੂ ਕਰੋ', 'Agriculture at a glance': 'ਖੇਤੀਬਾੜੀ ਦੀ ਇੱਕ ਝਲਕ', 'Explore the tools available in your AgroBridge workspace.': 'ਆਪਣੇ ਐਗਰੋਬ੍ਰਿਜ਼ ਕਾਰਜ-ਸਥਾਨ ਵਿੱਚ ਉਪਲਬਧ ਸਾਧਨਾਂ ਦੀ ਪੜਚੋਲ ਕਰੋ।', 'Open AgroBridge workspace': 'ਐਗਰੋਬ੍ਰਿਜ਼ ਕਾਰਜ-ਸਥਾਨ ਖੋਲ੍ਹੋ', 'Enter Learning Studio': 'ਲਰਨਿੰਗ ਸਟੂਡੀਓ ਵਿੱਚ ਜਾਓ', 'Enter AgroBridge': 'ਐਗਰੋਬ੍ਰਿਜ਼ ਵਿੱਚ ਜਾਓ', 'Student name': 'ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ', 'Class / grade': 'ਜਮਾਤ / ਗ੍ਰੇਡ', 'School (optional)': 'ਸਕੂਲ (ਵਿਕਲਪਿਕ)', 'Preferred language': 'ਪਸੰਦੀਦਾ ਭਾਸ਼ਾ', 'Create my profile': 'ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ', 'Please enter your name.': 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਨਾਮ ਦਰਜ ਕਰੋ।', 'Subject': 'ਵਿਸ਼ਾ', 'e.g. Revise chemical reactions': 'ਜਿਵੇਂ: ਰਸਾਇਣਕ ਕਿਰਿਆਵਾਂ ਦੁਹਰਾਓ', 'Done: ': 'ਪੂਰਾ: ', 'Pending: ': 'ਬਾਕੀ: ', 'Done': 'ਪੂਰਾ ਹੋਇਆ', 'TASKS COMPLETED': 'ਪੂਰੇ ਕੀਤੇ ਕੰਮ', 'SAVED NOTES': 'ਸੰਭਾਲੇ ਨੋਟਸ', 'QUIZ ATTEMPTS': 'ਕੁਇਜ਼ ਦੇ ਯਤਨ', 'QUIZ ACCURACY': 'ਕੁਇਜ਼ ਦੀ ਸ਼ੁੱਧਤਾ', 'Leaf Disease Analysis': 'ਪੱਤਿਆਂ ਦੀ ਬਿਮਾਰੀ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ', 'Crop Health Reports': 'ਫ਼ਸਲ ਦੀ ਸਿਹਤ ਰਿਪੋਰਟਾਂ', 'Crop Monitoring': 'ਫ਼ਸਲ ਦੀ ਨਿਗਰਾਨੀ', 'Treatment Guidance': 'ਇਲਾਜ ਸੰਬੰਧੀ ਮਾਰਗਦਰਸ਼ਨ', 'Report history and monitoring history are not yet stored permanently.': "ਰਿਪੋਰਟਾਂ ਅਤੇ ਨਿਗਰਾਨੀ ਦਾ ਇਤਿਹਾਸ ਹਾਲੇ ਸਥਾਈ ਤੌਰ 'ਤੇ ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾਂਦਾ।"})
+
+
+# PAGE_PUNJABI_EXTRA
+PAGE_TRANSLATIONS.setdefault('Punjabi', {}).update({'Everything you need to explore ideas, build understanding': 'ਵਿਚਾਰਾਂ ਦੀ ਖੋਜ ਅਤੇ ਸਮਝ ਵਧਾਉਣ ਲਈ ਤੁਹਾਨੂੰ ਲੋੜੀਂਦੀ ਹਰ ਚੀਜ਼', 'and make every study session count': 'ਅਤੇ ਪੜ੍ਹਾਈ ਦੇ ਹਰ ਸਮੇਂ ਨੂੰ ਲਾਭਦਾਇਕ ਬਣਾਉਣ ਲਈ', 'all in one place.': "ਇੱਕੋ ਥਾਂ 'ਤੇ।", 'Choose a space and pick up where your curiosity takes you.': 'ਕੋਈ ਭਾਗ ਚੁਣੋ ਅਤੇ ਆਪਣੀ ਜਿਗਿਆਸਾ ਦੇ ਨਾਲ ਸਿੱਖਣਾ ਜਾਰੀ ਰੱਖੋ।', 'Note Maker': 'ਨੋਟਸ ਬਣਾਓ', 'Calculator': 'ਕੈਲਕੂਲੇਟਰ', 'Translator': 'ਅਨੁਵਾਦਕ', 'Progress': 'ਤਰੱਕੀ', 'Leaderboard': 'ਲੀਡਰਬੋਰਡ', 'Open': 'ਖੋਲ੍ਹੋ', 'Your personal learning space': 'ਤੁਹਾਡੀ ਨਿੱਜੀ ਸਿੱਖਣ ਵਾਲੀ ਥਾਂ', 'Learn with clarity.': 'ਸਪਸ਼ਟਤਾ ਨਾਲ ਸਿੱਖੋ।', 'Grow with confidence.': 'ਭਰੋਸੇ ਨਾਲ ਅੱਗੇ ਵਧੋ।', 'The learning workspace': 'ਸਿੱਖਣ ਦਾ ਵਰਕਸਪੇਸ', 'Explore your tools': 'ਆਪਣੇ ਝੂਲ ਵੇਖੋ', 'Lessons': 'ਪਾਠ', 'Explore topics with guided lessons.': 'ਮਾਰਗਦਰਸ਼ਿਤ ਪਾਠਾਂ ਰਾਹੀਂ ਵਿਸ਼ਿਆਂ ਦੀ ਖੋਜ ਕਰੋ।', 'Create and organize revision notes.': 'ਦੁਹਰਾਈ ਲਈ ਨੋਟਸ ਬਣਾਓ ਅਤੇ ਵਿਵਸਥਿਤ ਕਰੋ।', 'Quiz Center': 'ਕੁਇਜ਼ ਕੇਂਦਰ', 'Practise questions and test your understanding.': 'ਸਵਾਲਾਂ ਦਾ ਅਭਿਆਸ ਕਰੋ ਅਤੇ ਆਪਣੀ ਸਮਝ ਪਰਖੋ।', 'Work through everyday calculations.': 'ਰੋਜ਼ਾਨਾ ਦੀਆਂ ਗਣਨਾਵਾਂ ਕਰੋ।', 'Translate text between languages.': 'ਵੱਖ-ਵੱਖ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਲਿਖਤ ਦਾ ਅਨੁਵਾਦ ਕਰੋ।', 'Learning Games': 'ਸਿੱਖਣ ਵਾਲੀਆਂ ਖੇਡਾਂ', 'Learn through interactive games.': 'ਇੰਟਰਐਕਟਿਵ ਖੇਡਾਂ ਰਾਹੀਂ ਸਿੱਖੋ।', 'Review your learning progress.': 'ਆਪਣੀ ਸਿੱਖਣ ਦੀ ਤਰੱਕੀ ਵੇਖੋ।', 'My Profile': 'ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ', 'Student name': 'ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ', 'Student ID': 'ਵਿਦਿਆਰਥੀ ਆਈਡੀ', 'Class / grade': 'ਜਮਾਤ / ਦਰਜਾ', 'School (optional)': 'ਸਕੂਲ (ਵਿਕਲਪਿਕ)', 'Preferred language': 'ਪਸੰਦੀਦਾ ਭਾਸ਼ਾ', 'Create profile': 'ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ', 'Enter your name.': 'ਆਪਣਾ ਨਾਮ ਦਰਜ ਕਰੋ।', 'Class': 'ਜਮਾਤ', 'School': 'ਸਕੂਲ', 'Not provided': 'ਨਹੀਂ ਦਿੱਤਾ ਗਿਆ', 'Profile created': 'ਪ੍ਰੋਫ਼ਾਈਲ ਬਣ ਗਈ', 'Your information is stored locally in lifebridge_data/lifebridge.db on this computer.': "ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਇਸ ਕੰਪਿਊਟਰ 'ਤੇ lifebridge_data/lifebridge.db ਵਿੱਚ ਸਥਾਨਕ ਤੌਰ 'ਤੇ ਸੰਭਾਲੀ ਜਾਂਦੀ ਹੈ।", 'Update name': 'ਨਾਮ ਅੱਪਡੇਟ ਕਰੋ', 'Update class': 'ਜਮਾਤ ਅੱਪਡੇਟ ਕਰੋ', 'Update school': 'ਸਕੂਲ ਅੱਪਡੇਟ ਕਰੋ', 'Update language': 'ਭਾਸ਼ਾ ਅੱਪਡੇਟ ਕਰੋ', 'Save profile': 'ਪ੍ਰੋਫ਼ਾਈਲ ਸੰਭਾਲੋ', 'Profile updated.': 'ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਹੋ ਗਈ।', 'Name cannot be empty.': 'ਨਾਮ ਖਾਲੀ ਨਹੀਂ ਹੋ ਸਕਦਾ।', 'View learning rankings.': 'ਸਿੱਖਣ ਦੀ ਦਰਜਾਬੰਦੀ ਵੇਖੋ।'})
+DASHBOARD_TRANSLATIONS.setdefault('Punjabi', {}).update({'Everything you need to explore ideas, build understanding': 'ਵਿਚਾਰਾਂ ਦੀ ਖੋਜ ਅਤੇ ਸਮਝ ਵਧਾਉਣ ਲਈ ਤੁਹਾਨੂੰ ਲੋੜੀਂਦੀ ਹਰ ਚੀਜ਼', 'and make every study session count': 'ਅਤੇ ਪੜ੍ਹਾਈ ਦੇ ਹਰ ਸਮੇਂ ਨੂੰ ਲਾਭਦਾਇਕ ਬਣਾਉਣ ਲਈ', 'all in one place.': "ਇੱਕੋ ਥਾਂ 'ਤੇ।", 'Choose a space and pick up where your curiosity takes you.': 'ਕੋਈ ਭਾਗ ਚੁਣੋ ਅਤੇ ਆਪਣੀ ਜਿਗਿਆਸਾ ਦੇ ਨਾਲ ਸਿੱਖਣਾ ਜਾਰੀ ਰੱਖੋ।', 'Note Maker': 'ਨੋਟਸ ਬਣਾਓ', 'Calculator': 'ਕੈਲਕੂਲੇਟਰ', 'Translator': 'ਅਨੁਵਾਦਕ', 'Progress': 'ਤਰੱਕੀ', 'Leaderboard': 'ਲੀਡਰਬੋਰਡ', 'Open': 'ਖੋਲ੍ਹੋ', 'Your personal learning space': 'ਤੁਹਾਡੀ ਨਿੱਜੀ ਸਿੱਖਣ ਵਾਲੀ ਥਾਂ', 'Learn with clarity.': 'ਸਪਸ਼ਟਤਾ ਨਾਲ ਸਿੱਖੋ।', 'Grow with confidence.': 'ਭਰੋਸੇ ਨਾਲ ਅੱਗੇ ਵਧੋ।', 'The learning workspace': 'ਸਿੱਖਣ ਦਾ ਵਰਕਸਪੇਸ', 'Explore your tools': 'ਆਪਣੇ ਝੂਲ ਵੇਖੋ', 'Lessons': 'ਪਾਠ', 'Explore topics with guided lessons.': 'ਮਾਰਗਦਰਸ਼ਿਤ ਪਾਠਾਂ ਰਾਹੀਂ ਵਿਸ਼ਿਆਂ ਦੀ ਖੋਜ ਕਰੋ।', 'Create and organize revision notes.': 'ਦੁਹਰਾਈ ਲਈ ਨੋਟਸ ਬਣਾਓ ਅਤੇ ਵਿਵਸਥਿਤ ਕਰੋ।', 'Quiz Center': 'ਕੁਇਜ਼ ਕੇਂਦਰ', 'Practise questions and test your understanding.': 'ਸਵਾਲਾਂ ਦਾ ਅਭਿਆਸ ਕਰੋ ਅਤੇ ਆਪਣੀ ਸਮਝ ਪਰਖੋ।', 'Work through everyday calculations.': 'ਰੋਜ਼ਾਨਾ ਦੀਆਂ ਗਣਨਾਵਾਂ ਕਰੋ।', 'Translate text between languages.': 'ਵੱਖ-ਵੱਖ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਲਿਖਤ ਦਾ ਅਨੁਵਾਦ ਕਰੋ।', 'Learning Games': 'ਸਿੱਖਣ ਵਾਲੀਆਂ ਖੇਡਾਂ', 'Learn through interactive games.': 'ਇੰਟਰਐਕਟਿਵ ਖੇਡਾਂ ਰਾਹੀਂ ਸਿੱਖੋ।', 'Review your learning progress.': 'ਆਪਣੀ ਸਿੱਖਣ ਦੀ ਤਰੱਕੀ ਵੇਖੋ।', 'My Profile': 'ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ', 'Student name': 'ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ', 'Student ID': 'ਵਿਦਿਆਰਥੀ ਆਈਡੀ', 'Class / grade': 'ਜਮਾਤ / ਦਰਜਾ', 'School (optional)': 'ਸਕੂਲ (ਵਿਕਲਪਿਕ)', 'Preferred language': 'ਪਸੰਦੀਦਾ ਭਾਸ਼ਾ', 'Create profile': 'ਪ੍ਰੋਫ਼ਾਈਲ ਬਣਾਓ', 'Enter your name.': 'ਆਪਣਾ ਨਾਮ ਦਰਜ ਕਰੋ।', 'Class': 'ਜਮਾਤ', 'School': 'ਸਕੂਲ', 'Not provided': 'ਨਹੀਂ ਦਿੱਤਾ ਗਿਆ', 'Profile created': 'ਪ੍ਰੋਫ਼ਾਈਲ ਬਣ ਗਈ', 'Your information is stored locally in lifebridge_data/lifebridge.db on this computer.': "ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਇਸ ਕੰਪਿਊਟਰ 'ਤੇ lifebridge_data/lifebridge.db ਵਿੱਚ ਸਥਾਨਕ ਤੌਰ 'ਤੇ ਸੰਭਾਲੀ ਜਾਂਦੀ ਹੈ।", 'Update name': 'ਨਾਮ ਅੱਪਡੇਟ ਕਰੋ', 'Update class': 'ਜਮਾਤ ਅੱਪਡੇਟ ਕਰੋ', 'Update school': 'ਸਕੂਲ ਅੱਪਡੇਟ ਕਰੋ', 'Update language': 'ਭਾਸ਼ਾ ਅੱਪਡੇਟ ਕਰੋ', 'Save profile': 'ਪ੍ਰੋਫ਼ਾਈਲ ਸੰਭਾਲੋ', 'Profile updated.': 'ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਹੋ ਗਈ।', 'Name cannot be empty.': 'ਨਾਮ ਖਾਲੀ ਨਹੀਂ ਹੋ ਸਕਦਾ।', 'View learning rankings.': 'ਸਿੱਖਣ ਦੀ ਦਰਜਾਬੰਦੀ ਵੇਖੋ।'})
+
+PAGE_TRANSLATIONS.setdefault('Russian', {}).update({'Your personal learning companion': 'Ваш личный помощник в обучении', 'Recent chats': 'Недавние чаты', 'No saved conversations yet.': 'Сохранённых бесед пока нет.', 'New chat': 'Новый чат', 'What can I help you understand?': 'Что вы хотите узнать?', 'Bring your questions, ideas and curiosity.': 'Приносите свои вопросы, идеи и любопытство.', 'Work through them together.': 'Давайте разберёмся вместе.', 'Message Merycle...': 'Напишите Merycle...', 'Thinking...': 'Думаю...', 'I am unable to connect to Gemini right now.': 'Сейчас не удаётся подключиться к Gemini.', 'Please check your internet connection and try again.': 'Проверьте подключение к интернету и попробуйте снова.', 'Your question is still visible in this conversation.': 'Ваш вопрос по-прежнему виден в этом чате.', 'Merycle could not reach the AI service.': 'Merycle не удалось подключиться к службе ИИ.'})
+
+DASHBOARD_TRANSLATIONS.setdefault('Russian', {}).update({'LIFEBRIDGEAI &nbsp; / &nbsp; INTELLIGENCE FOR EVERYDAY PROGRESS': 'LIFEBRIDGEAI &nbsp; / &nbsp; ИНТЕЛЛЕКТ ДЛЯ ПОВСЕДНЕВНОГО РАЗВИТИЯ', 'Ideas into action.<br>Knowledge into impact.': 'От идей к действиям.<br>От знаний к результатам.', 'One connected platform for learning, discovery and smarter agricultural awareness.': 'Единая платформа для обучения, открытий и осознанного подхода к сельскому хозяйству.', 'Knowledge · Skills · Progress': 'Знания · Навыки · Развитие', 'Education': 'Образование', 'A focused space to understand concepts, practise skills and build lasting knowledge.': 'Пространство для изучения понятий, практики и прочных знаний.', 'Guided lessons &nbsp; · &nbsp; Revision notes<br>Quizzes &nbsp; · &nbsp; Learning games &nbsp; · &nbsp; Progress': 'Уроки &nbsp; · &nbsp; Конспекты<br>Тесты &nbsp; · &nbsp; Учебные игры &nbsp; · &nbsp; Прогресс', 'Nature · Technology · Awareness': 'Природа · Технологии · Осознанность', 'Agriculture': 'Сельское хозяйство', 'Bring intelligent technology closer to crop observations and practical care awareness.': 'Используйте интеллектуальные технологии для наблюдения за культурами и ухода за ними.', 'Leaf observations &nbsp; · &nbsp; Health reports<br>Crop monitoring &nbsp; · &nbsp; Care guidance': 'Анализ листьев &nbsp; · &nbsp; Отчёты о здоровье<br>Мониторинг культур &nbsp; · &nbsp; Рекомендации по уходу', 'Welcome to LifeBridgeAI': 'Добро пожаловать в LifeBridgeAI', 'Create a learner profile to save notes, tasks, quizzes and learning progress. You can explore AgroBridge without creating a profile.': 'Создайте профиль, чтобы сохранять заметки, задачи, результаты тестов и прогресс обучения. AgroBridge доступен и без профиля.', 'Record crop symptoms and receive an AI-assisted educational assessment.': 'Записывайте симптомы растений и получайте информационную оценку с помощью ИИ.', 'Review the latest assessment available in your current session.': 'Просматривайте последнюю оценку, доступную в текущем сеансе.', 'Record growth-stage and field observations during your session.': 'Записывайте этапы роста и наблюдения за полем во время сеанса.', 'Explore general crop-care practices and when to consult an expert.': 'Изучайте общие рекомендации по уходу за культурами и узнавайте, когда следует обратиться к специалисту.', 'Explore your world': 'Откройте для себя новые возможности', 'Two meaningful domains. One place to move forward.': 'Два важных направления. Единое пространство для развития.', 'Your learning overview': 'Обзор обучения', 'A snapshot of your learning activity and progress.': 'Краткий обзор вашей учебной деятельности и прогресса.', "Today's focus": 'Сегодняшние задачи', 'Small steps, consistent progress.': 'Небольшие шаги — стабильный прогресс.', 'Add a study task': 'Добавить учебную задачу', 'Add task': 'Добавить задачу', 'Task added.': 'Задача добавлена.', 'Enter a task title.': 'Введите название задачи.', 'No tasks yet. Add your first study task above.': 'Задач пока нет. Добавьте первую задачу выше.', 'Continue learning': 'Продолжить обучение', 'Organise a lesson': 'Подготовить урок', 'Make revision notes': 'Создать конспект', 'Start a quiz': 'Начать тест', 'Agriculture at a glance': 'Сельское хозяйство — краткий обзор', 'Explore the tools available in your AgroBridge workspace.': 'Изучите инструменты, доступные в AgroBridge.', 'Enter Learning Studio': 'Перейти в Learning Studio', 'Enter AgroBridge': 'Перейти в AgroBridge', 'Student name': 'Имя ученика', 'Class / grade': 'Класс', 'School (optional)': 'Школа (необязательно)', 'Preferred language': 'Предпочитаемый язык', 'Create my profile': 'Создать профиль', 'Please enter your name.': 'Пожалуйста, введите своё имя.', 'TASKS COMPLETED': 'ВЫПОЛНЕНО ЗАДАЧ', 'SAVED NOTES': 'СОХРАНЕНО ЗАМЕТОК', 'QUIZ ATTEMPTS': 'ПОПЫТКИ ТЕСТОВ', 'QUIZ ACCURACY': 'ТОЧНОСТЬ ТЕСТОВ', 'Subject': 'Предмет', 'e.g. Revise chemical reactions': 'Например, повторить химические реакции', 'Done: ': 'Выполнено: ', 'Pending: ': 'Ожидает: ', 'Done': 'Готово', 'Leaf Disease Analysis': 'Анализ заболеваний листьев', 'Crop Health Reports': 'Отчёты о здоровье культур', 'Crop Monitoring': 'Мониторинг культур', 'Treatment Guidance': 'Рекомендации по уходу', 'Report history and monitoring history are not yet stored permanently.': 'История отчётов и мониторинга пока не сохраняется постоянно.', 'Open AgroBridge workspace': 'Открыть AgroBridge'})
+
+def tr(text):
+    try:
+        language = student["language"] if student is not None else "English"
+    except (KeyError, IndexError, TypeError):
+        language = "English"
+
+    return (
+        PAGE_TRANSLATIONS.get(language, {}).get(text)
+        or DASHBOARD_TRANSLATIONS.get(language, {}).get(text)
+        or SIDEBAR_TRANSLATIONS.get(language, {}).get(text, text)
+    )
+
 # Require authentication before showing student data or app pages.
 if not student:
+    if not st.session_state.get("_lb_splash_shown"):
+        import base64
+        logo_data = base64.b64encode(
+            (APP_DIR / "lifebridgeai_logo.png").read_bytes()
+        ).decode("ascii")
+        st.session_state["_lb_splash_shown"] = True
+        st.markdown(f"""
+        <style>
+        .lb-splash {{
+            position: fixed;
+            inset: 0;
+            z-index: 999999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(ellipse at center, #E7EEE7 0%, #FAFBF9 72%);
+            animation: lbSplashOut 2.3s ease forwards;
+            pointer-events: none;
+        }}
+        .lb-splash img {{
+            width: min(230px, 55vw);
+            height: auto;
+            object-fit: contain;
+            animation: lbLogoIn 1s ease both;
+        }}
+        .lb-splash p {{
+            color: #506B57;
+            font-size: 13px;
+            letter-spacing: 4px;
+            margin-top: 22px;
+            font-weight: 600;
+            animation: lbLogoIn 1.2s ease both;
+        }}
+        @keyframes lbLogoIn {{
+            from {{ opacity: 0; transform: translateY(14px) scale(.94); }}
+            to {{ opacity: 1; transform: translateY(0) scale(1); }}
+        }}
+        @keyframes lbSplashOut {{
+            0%, 72% {{ opacity: 1; visibility: visible; }}
+            100% {{ opacity: 0; visibility: hidden; }}
+        }}
+        div.lb-hero h1 {{
+            color: #26332B !important;
+            -webkit-text-fill-color: #26332B !important;
+        }}
+        </style>
+        <div class="lb-splash">
+            <img src="data:image/png;base64,{logo_data}" alt="LifeBridgeAI">
+            <p>LIFEBRIDGEAI</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("""
+<style>
+.lb-hero {
+    padding: 48px 42px 42px;
+    margin: 10px 0 28px;
+    border: 1px solid #DCE7DC;
+    border-radius: 30px;
+    background: radial-gradient(ellipse at 90% 0%, rgba(113,140,120,.16), transparent 45%), linear-gradient(135deg,#F4F8F3,#E7EEE7);
+    box-shadow: 0 18px 45px rgba(38,51,43,.09);
+    animation: lbEnter .8s ease both;
+}
+.lb-kicker {
+    color: #506B57;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    margin-bottom: 18px;
+}
+.lb-hero h1 {
+    color: #26332B !important;
+    -webkit-text-fill-color: #26332B !important;
+    font-size: clamp(34px,5vw,54px);
+    font-weight: 750;
+    letter-spacing: -2px;
+    line-height: 1.08;
+}
+.lb-muted {
+    color: #64736A;
+    font-size: 16px;
+    line-height: 1.7;
+    max-width: 570px;
+}
+.stTextInput input { border-radius: 12px; }
+.stFormSubmitButton button {
+    border-radius: 12px;
+    min-height: 46px;
+    font-weight: 650;
+}
+@keyframes lbEnter {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media(max-width:640px) {
+    .lb-hero { padding: 34px 24px; border-radius: 23px; }
+    .lb-hero h1 { letter-spacing: -1px; }
+    .lb-muted { font-size: 14px; }
+}
+</style>
+""", unsafe_allow_html=True)
     st.markdown("""
     <div class="lb-hero">
-      <div class="lb-kicker">Your personal learning space</div>
-      <h1>Welcome to LifeBridgeAI</h1>
+      <div class="lb-kicker">LIFEBRIDGEAI  |  INTELLIGENCE FOR EVERYDAY LIFE</div>
+      <h1>One bridge. Two worlds of progress.</h1>
       <div class="lb-muted">
         Sign in to continue learning, or create an account to get started.
       </div>
@@ -508,7 +968,9 @@ if not student:
             )
             new_school = st.text_input("School (optional)")
             new_language = st.selectbox(
-                "Preferred language", ["English", "Hindi", "Punjabi"]
+                "Preferred language",
+                list(SUPPORTED_LANGUAGES),
+                format_func=lambda code: SUPPORTED_LANGUAGES[code],
             )
             register_submit = st.form_submit_button(
                 "Create my account", use_container_width=True
@@ -550,19 +1012,19 @@ def sidebar_link(label, page, icon_name):
     current = st.session_state.get("page", "Dashboard")
     selected = current == page
     if st.button(
-        label,
+        tr(label),
         key=f"sidebar_nav_{page.lower().replace(' ', '_')}",
         type="primary" if selected else "secondary",
         icon=f":material/{icon_name}:",
         use_container_width=True,
     ):
-        st.session_state.page = page
+        set_page(page)
         st.rerun()
 
 
 with st.sidebar:
     st.image(str(APP_DIR / "lifebridgeai_logo.png"), width=190)
-    st.caption("Your learning space")
+    st.caption(tr("Your learning space"))
     st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
     sidebar_link("Dashboard", "Dashboard", "space_dashboard")
 
@@ -575,6 +1037,7 @@ with st.sidebar:
 
     st.markdown("<div style='height:14px'></div>", unsafe_allow_html=True)
     sidebar_link("Merycle Chatbot", "Merycle Chatbot", "chat")
+    sidebar_link("MeryCle Studio", "MeryCle Studio", "auto_awesome")
     st.markdown("<div style='height:18px'></div>", unsafe_allow_html=True)
     st.divider()
     sidebar_link("My Profile", "My Profile", "account_circle")
@@ -582,11 +1045,17 @@ with st.sidebar:
         st.markdown(f"<div style='padding:10px 9px 2px;font-weight:650'>{esc(student['name'])}</div>", unsafe_allow_html=True)
         st.caption(f"{student['student_id']} · {esc(student['grade'])}")
     else:
-        st.caption("Create a learner profile to save your work.")
+        st.caption(tr("Create a learner profile to save your work."))
     st.caption("Local-first · AI integration paused")
 
-    if st.button("Log out", key="account_logout",
+    if st.button(tr("Log out"), key="account_logout",
                  use_container_width=True):
+        token = st.session_state.get("_lb_session_token")
+        if token:
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            execute("DELETE FROM login_sessions WHERE token_hash=?", (token_hash,))
+        cookie_manager.delete("lb_session")
+        st.session_state.pop("_lb_session_token", None)
         st.session_state.pop("student_id", None)
         st.rerun()
 
@@ -813,6 +1282,10 @@ def extract_image_text(uploaded_file):
 
 page = st.session_state.page
 
+if page in {"Lesson Organizer", "Note Maker", "Quiz Center", "Learning Games", "Calculator", "Translator", "Progress Detector", "Leaderboard"}:
+    if st.button("← Back to Learning Studio", key="tool_back_to_learning_studio"):
+        set_page("Learning Studio")
+        st.rerun()
 
 if page == "Dashboard":
     st.markdown("""
@@ -1096,74 +1569,489 @@ if page == "Dashboard":
         }
     }
 
+
+    /* LIFEBRIDGE_GLASS_3D_V1 */
+
+    .lb-premium-hero {
+        isolation: isolate;
+        border: 1px solid rgba(255,255,255,.24);
+        background:
+            radial-gradient(ellipse at 82% 12%, rgba(218,239,210,.22), transparent 34%),
+            linear-gradient(135deg, rgba(23,59,43,.97), rgba(49,91,64,.94));
+        box-shadow:
+            0 2px 3px rgba(255,255,255,.13) inset,
+            0 -1px 2px rgba(12,35,23,.22) inset,
+            0 18px 42px rgba(30,62,43,.17);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+    }
+
+    .lb-premium-hero:before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        border-radius: inherit;
+        background: linear-gradient(
+            125deg,
+            rgba(255,255,255,.13),
+            transparent 38%,
+            transparent 72%,
+            rgba(255,255,255,.045)
+        );
+    }
+
+    .lb-domain-card,
+    .lb-metric,
+    .lb-capability {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgba(255,255,255,.88);
+        background:
+            linear-gradient(145deg, rgba(255,255,255,.94), rgba(244,248,243,.82));
+        box-shadow:
+            0 1px 2px rgba(255,255,255,.95) inset,
+            0 -1px 2px rgba(96,120,99,.055) inset,
+            0 5px 12px rgba(39,62,44,.045),
+            0 15px 32px rgba(39,62,44,.045);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+    }
+
+    .lb-domain-card:before,
+    .lb-metric:before,
+    .lb-capability:before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background: linear-gradient(
+            135deg,
+            rgba(255,255,255,.58),
+            transparent 38%,
+            transparent 75%,
+            rgba(113,140,120,.035)
+        );
+    }
+
+    .lb-domain-card.agriculture {
+        background:
+            linear-gradient(145deg, rgba(247,250,243,.97), rgba(231,241,226,.88));
+        border-color: rgba(214,229,207,.95);
+    }
+
+    .lb-domain-card:hover {
+        transform: translateY(-7px);
+        border-color: #C4D8C2;
+        box-shadow:
+            0 2px 3px rgba(255,255,255,.95) inset,
+            0 9px 18px rgba(39,62,44,.075),
+            0 22px 42px rgba(39,62,44,.105);
+    }
+
+    .lb-metric:hover,
+    .lb-capability:hover {
+        transform: translateY(-4px);
+        border-color: #C9DCC8;
+        box-shadow:
+            0 2px 3px rgba(255,255,255,.95) inset,
+            0 9px 18px rgba(39,62,44,.07),
+            0 18px 32px rgba(39,62,44,.075);
+    }
+
+    .lb-domain-icon {
+        border: 1px solid rgba(255,255,255,.85);
+        box-shadow:
+            0 2px 4px rgba(255,255,255,.8) inset,
+            0 -2px 4px rgba(65,98,68,.07) inset,
+            0 5px 12px rgba(50,82,55,.08);
+    }
+
+    .stMain .stButton > button {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgba(255,255,255,.36);
+        border-radius: 12px;
+        background: linear-gradient(180deg, #829B87 0%, #718C78 48%, #607B67 100%);
+        color: #FFFFFF;
+        font-weight: 700;
+        letter-spacing: .1px;
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.36) inset,
+            0 -2px 0 rgba(42,70,48,.20) inset,
+            0 3px 0 #506B57,
+            0 6px 13px rgba(45,83,53,.13);
+        transition:
+            transform .2s cubic-bezier(.2,.75,.25,1),
+            box-shadow .2s ease,
+            filter .2s ease;
+    }
+
+    .stMain .stButton > button:hover {
+        filter: brightness(1.045);
+        transform: translateY(-2px);
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.42) inset,
+            0 -2px 0 rgba(42,70,48,.16) inset,
+            0 4px 0 #506B57,
+            0 10px 20px rgba(45,83,53,.17);
+    }
+
+    .stMain .stButton > button:active {
+        filter: brightness(.98);
+        transform: translateY(2px);
+        box-shadow:
+            0 1px 2px rgba(42,70,48,.15) inset,
+            0 1px 0 #506B57,
+            0 2px 5px rgba(45,83,53,.10);
+    }
+
+    @media (max-width: 700px) {
+        .lb-domain-card,
+        .lb-metric,
+        .lb-capability {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+
+        .stMain .stButton > button {
+            min-height: 2.7rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .lb-domain-card,
+        .lb-metric,
+        .lb-capability,
+        .stMain .stButton > button {
+            transition: none !important;
+        }
+    }
+
+    /* END LIFEBRIDGE_GLASS_3D_V1 */
+
+
+    /* LIFEBRIDGE_TODAYS_FOCUS_GLASS_V1 */
+
+    .st-key-lb-todays-focus {
+        position: relative;
+        padding: 22px 24px 18px;
+        margin: 12px 0 28px;
+        border: 1px solid rgba(255,255,255,.92);
+        border-radius: 22px;
+        background:
+            linear-gradient(145deg,
+                rgba(255,255,255,.96),
+                rgba(244,248,243,.88));
+        box-shadow:
+            0 1px 1px rgba(255,255,255,.95) inset,
+            0 -1px 2px rgba(94,119,98,.045) inset,
+            0 10px 28px rgba(39,62,44,.055);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+    }
+
+    .st-key-lb-todays-focus .lb-section-heading {
+        margin-top: 0;
+        color: #263B2D;
+        letter-spacing: -.8px;
+    }
+
+    .st-key-lb-todays-focus .lb-section-subtitle {
+        margin-bottom: 20px;
+    }
+
+    .st-key-lb-todays-focus input,
+    .st-key-lb-todays-focus [data-baseweb="select"] > div {
+        border-radius: 12px !important;
+        border-color: #DCE6DC !important;
+        background: rgba(255,255,255,.88) !important;
+        box-shadow: 0 1px 2px rgba(35,65,43,.025);
+    }
+
+    .st-key-lb-todays-focus input:focus {
+        border-color: #91A995 !important;
+        box-shadow: 0 0 0 3px rgba(113,140,120,.12) !important;
+    }
+
+    .st-key-lb-todays-focus .stFormSubmitButton > button,
+    .st-key-lb-todays-focus .stButton > button {
+        min-height: 2.65rem;
+        border: 1px solid rgba(255,255,255,.62);
+        border-radius: 12px;
+        color: #FFFFFF;
+        background: linear-gradient(180deg,#829B86 0%,#6F8974 100%);
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.28) inset,
+            0 3px 8px rgba(49,79,54,.10);
+        font-weight: 650;
+        letter-spacing: .05px;
+        transition: transform .18s ease, box-shadow .18s ease,
+                    filter .18s ease;
+    }
+
+    .st-key-lb-todays-focus .stFormSubmitButton > button:hover,
+    .st-key-lb-todays-focus .stButton > button:hover {
+        filter: brightness(1.035);
+        transform: translateY(-1px);
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.34) inset,
+            0 5px 12px rgba(49,79,54,.13);
+    }
+
+    .st-key-lb-todays-focus .stFormSubmitButton > button:active,
+    .st-key-lb-todays-focus .stButton > button:active {
+        transform: scale(.985);
+        box-shadow: 0 1px 3px rgba(49,79,54,.10) inset;
+    }
+
+    /* Refined dashboard-wide button finish; sidebar remains untouched. */
+    .stMain .stButton > button {
+        border-radius: 12px;
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.24) inset,
+            0 2px 6px rgba(39,62,44,.07);
+        transition: transform .18s ease, box-shadow .18s ease,
+                    filter .18s ease;
+    }
+
+    .stMain .stButton > button:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.035);
+        box-shadow:
+            0 1px 0 rgba(255,255,255,.3) inset,
+            0 5px 12px rgba(39,62,44,.10);
+    }
+
+    .stMain .stButton > button:active {
+        transform: scale(.985);
+        box-shadow: 0 1px 3px rgba(39,62,44,.10) inset;
+    }
+
+    @media(max-width:700px) {
+        .st-key-lb-todays-focus {
+            padding: 17px 15px 14px;
+            border-radius: 18px;
+        }
+    }
+
+    @media(prefers-reduced-motion:reduce) {
+        .st-key-lb-todays-focus *,
+        .stMain .stButton > button {
+            transition: none !important;
+        }
+    }
+
+
+    /* LIFEBRIDGE_EMERALD_BUTTONS_V1 */
+
+    .stMain .stButton > button,
+    .stMain .stFormSubmitButton > button,
+    .st-key-lb-todays-focus .stButton > button,
+    .st-key-lb-todays-focus .stFormSubmitButton > button {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        min-height: 2.75rem;
+        border: 1px solid rgba(177,255,216,.66) !important;
+        border-radius: 15px !important;
+        color: #F2FFF8 !important;
+
+        background:
+            radial-gradient(120% 100% at 12% 0%,
+                rgba(190,255,222,.48), transparent 43%),
+            radial-gradient(90% 120% at 100% 100%,
+                rgba(0,255,145,.20), transparent 58%),
+            linear-gradient(145deg,
+                rgba(31,151,99,.76),
+                rgba(5,91,60,.79) 48%,
+                rgba(3,55,40,.84)) !important;
+
+        -webkit-backdrop-filter: blur(18px) saturate(165%);
+        backdrop-filter: blur(18px) saturate(165%);
+
+        box-shadow:
+            0 1px 1px rgba(255,255,255,.55) inset,
+            0 -1px 2px rgba(0,25,15,.24) inset,
+            0 0 0 1px rgba(45,235,144,.17),
+            0 5px 12px rgba(0,76,46,.15),
+            0 12px 24px rgba(16,112,68,.12),
+            0 0 17px rgba(35,230,132,.19);
+
+        font-weight: 700 !important;
+        letter-spacing: .08px;
+        text-shadow: 0 1px 2px rgba(0,30,17,.35);
+
+        transition:
+            transform .25s cubic-bezier(.2,.75,.25,1),
+            box-shadow .25s ease,
+            filter .25s ease;
+    }
+
+    /* Broad, soft liquid-glass reflection */
+    .stMain .stButton > button::before,
+    .stMain .stFormSubmitButton > button::before {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background:
+            linear-gradient(112deg,
+                rgba(255,255,255,.31) 0%,
+                rgba(255,255,255,.12) 17%,
+                transparent 39%,
+                transparent 72%,
+                rgba(167,255,210,.10) 100%),
+            linear-gradient(180deg,
+                rgba(255,255,255,.17),
+                transparent 43%);
+        opacity: .95;
+    }
+
+    /* Fine inner glass rim */
+    .stMain .stButton > button::after,
+    .stMain .stFormSubmitButton > button::after {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        pointer-events: none;
+        inset: 1px;
+        border-radius: 13px;
+        border: 1px solid rgba(220,255,235,.19);
+        box-shadow:
+            0 1px 2px rgba(255,255,255,.20) inset,
+            0 -1px 2px rgba(0,30,18,.12) inset;
+    }
+
+    .stMain .stButton > button > div,
+    .stMain .stFormSubmitButton > button > div {
+        position: relative;
+        z-index: 1;
+    }
+
+    .stMain .stButton > button:hover,
+    .stMain .stFormSubmitButton > button:hover,
+    .st-key-lb-todays-focus .stButton > button:hover,
+    .st-key-lb-todays-focus .stFormSubmitButton > button:hover {
+        border-color: rgba(202,255,226,.92) !important;
+        filter: brightness(1.10) saturate(1.12);
+        transform: translateY(-2px);
+        box-shadow:
+            0 1px 2px rgba(255,255,255,.68) inset,
+            0 -1px 2px rgba(0,25,15,.19) inset,
+            0 0 0 1px rgba(50,255,155,.28),
+            0 7px 16px rgba(0,90,52,.20),
+            0 14px 27px rgba(16,130,77,.16),
+            0 0 24px rgba(35,245,139,.31);
+    }
+
+    .stMain .stButton > button:active,
+    .stMain .stFormSubmitButton > button:active,
+    .st-key-lb-todays-focus .stButton > button:active,
+    .st-key-lb-todays-focus .stFormSubmitButton > button:active {
+        transform: translateY(1px) scale(.99);
+        filter: brightness(.97);
+        box-shadow:
+            0 2px 5px rgba(0,30,18,.20) inset,
+            0 0 0 1px rgba(50,255,155,.15),
+            0 2px 6px rgba(0,70,42,.12);
+    }
+
+    .stMain .stButton > button:focus-visible,
+    .stMain .stFormSubmitButton > button:focus-visible {
+        outline: 3px solid rgba(35,205,123,.30) !important;
+        outline-offset: 3px;
+    }
+
+    @media (max-width: 700px) {
+        .stMain .stButton > button,
+        .stMain .stFormSubmitButton > button {
+            min-height: 2.8rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .stMain .stButton > button,
+        .stMain .stFormSubmitButton > button {
+            transition: none !important;
+        }
+    }
+
+    /* END LIFEBRIDGE_EMERALD_BUTTONS_V1 */
     </style>
     """, unsafe_allow_html=True)
 
-    st.markdown("""
+    st.markdown(f"""
     <div class="lb-premium-hero">
-      <div class="lb-premium-eyebrow">LIFEBRIDGEAI &nbsp; / &nbsp; INTELLIGENCE FOR EVERYDAY PROGRESS</div>
-      <h1>Ideas into action.<br>Knowledge into impact.</h1>
-      <p>One connected platform for learning, discovery and smarter agricultural awareness.</p>
+      <div class="lb-premium-eyebrow">{tr("LIFEBRIDGEAI &nbsp; / &nbsp; INTELLIGENCE FOR EVERYDAY PROGRESS")}</div>
+      <h1>{tr("Ideas into action.<br>Knowledge into impact.")}</h1>
+      <p>{tr("One connected platform for learning, discovery and smarter agricultural awareness.")}</p>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown('<div class="lb-section-heading">Explore your world</div>', unsafe_allow_html=True)
-    st.markdown('<div class="lb-section-subtitle">Two meaningful domains. One place to move forward.</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-heading">{tr("Explore your world")}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-subtitle">{tr("Two meaningful domains. One place to move forward.")}</div>', unsafe_allow_html=True)
 
     edu_col, agro_col = st.columns(2, gap="large")
 
     with edu_col:
-        st.markdown("""
+        st.markdown(f"""
         <div class="lb-domain-card">
           <div class="lb-domain-icon">✳</div>
-          <div class="lb-domain-label">Knowledge · Skills · Progress</div>
-          <h3>Education</h3>
-          <p>A focused space to understand concepts, practise skills and build lasting knowledge.</p>
+          <div class="lb-domain-label">{tr("Knowledge · Skills · Progress")}</div>
+          <h3>{tr("Education")}</h3>
+          <p>{tr("A focused space to understand concepts, practise skills and build lasting knowledge.")}</p>
           <div class="lb-domain-features">
-            Guided lessons &nbsp; · &nbsp; Revision notes<br>
-            Quizzes &nbsp; · &nbsp; Learning games &nbsp; · &nbsp; Progress
+            {tr("Guided lessons &nbsp; · &nbsp; Revision notes<br>Quizzes &nbsp; · &nbsp; Learning games &nbsp; · &nbsp; Progress")}
           </div>
         </div>
         """, unsafe_allow_html=True)
-        if st.button("Enter Learning Studio  →", key="dashboard_open_education", use_container_width=True):
-            st.session_state.page = "Learning Studio"
+        if st.button(tr("Enter Learning Studio") + "  ?", key="dashboard_open_education", use_container_width=True):
+            set_page("Learning Studio")
             st.rerun()
 
     with agro_col:
-        st.markdown("""
+        st.markdown(f"""
         <div class="lb-domain-card agriculture">
           <div class="lb-domain-icon">❋</div>
-          <div class="lb-domain-label">Nature · Technology · Awareness</div>
-          <h3>Agriculture</h3>
-          <p>Bring intelligent technology closer to crop observations and practical care awareness.</p>
+          <div class="lb-domain-label">{tr("Nature · Technology · Awareness")}</div>
+          <h3>{tr("Agriculture")}</h3>
+          <p>{tr("Bring intelligent technology closer to crop observations and practical care awareness.")}</p>
           <div class="lb-domain-features">
-            Leaf observations &nbsp; · &nbsp; Health reports<br>
-            Crop monitoring &nbsp; · &nbsp; Care guidance
+            {tr("Leaf observations &nbsp; · &nbsp; Health reports<br>Crop monitoring &nbsp; · &nbsp; Care guidance")}
           </div>
         </div>
         """, unsafe_allow_html=True)
-        if st.button("Enter AgroBridge  →", key="dashboard_open_agriculture", use_container_width=True):
-            st.session_state.page = "AgroBridge"
+        if st.button(tr("Enter AgroBridge") + "  ?", key="dashboard_open_agriculture", use_container_width=True):
+            set_page("AgroBridge")
             st.rerun()
 
-    st.markdown('<div class="lb-section-heading">Your learning overview</div>', unsafe_allow_html=True)
-    st.markdown('<div class="lb-section-subtitle">A snapshot of your learning activity and progress.</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-heading">{tr("Your learning overview")}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-subtitle">{tr("A snapshot of your learning activity and progress.")}</div>', unsafe_allow_html=True)
 
     if not student:
         st.markdown(
-            '<div class="lb-card"><b>Welcome to LifeBridgeAI</b>'
-            '<p class="lb-muted">Create a learner profile to save notes, tasks, quizzes and learning progress. You can explore AgroBridge without creating a profile.</p></div>',
+            f'<div class="lb-card"><b>{tr("Welcome to LifeBridgeAI")}</b>'
+            f'<p class="lb-muted">{tr("Create a learner profile to save notes, tasks, quizzes and learning progress. You can explore AgroBridge without creating a profile.")}</p></div>',
             unsafe_allow_html=True,
         )
         with st.form("create_profile_dashboard"):
-            name = st.text_input("Student name")
-            grade = st.selectbox("Class / grade", ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"])
-            school = st.text_input("School (optional)")
-            language = st.selectbox("Preferred language", ["English", "Hindi", "Punjabi"])
-            submitted = st.form_submit_button("Create my profile")
+            name = st.text_input(tr("Student name"))
+            grade = st.selectbox(tr("Class / grade"), ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"])
+            school = st.text_input(tr("School (optional)"))
+            language = st.selectbox(
+                tr("Preferred language"),
+                list(SUPPORTED_LANGUAGES),
+                format_func=lambda code: SUPPORTED_LANGUAGES[code],
+            )
+            submitted = st.form_submit_button(tr("Create my profile"))
         if submitted:
             if not name.strip():
-                st.error("Please enter your name.")
+                st.error(tr("Please enter your name."))
             else:
                 create_student(name, grade, school, language)
                 st.rerun()
@@ -1185,10 +2073,10 @@ if page == "Dashboard":
         done = sum(r["completed"] for r in tasks)
 
         metric_values = [
-            ("TASKS COMPLETED", done),
-            ("SAVED NOTES", notes_count),
-            ("QUIZ ATTEMPTS", len(attempts)),
-            ("QUIZ ACCURACY", f"{round(100 * total_score / total_q) if total_q else 0}%"),
+            (tr("TASKS COMPLETED"), done),
+            (tr("SAVED NOTES"), notes_count),
+            (tr("QUIZ ATTEMPTS"), len(attempts)),
+            (tr("QUIZ ACCURACY"), f"{round(100 * total_score / total_q) if total_q else 0}%"),
         ]
         metric_cols = st.columns(4, gap="medium")
         for metric_col, (metric_label, metric_value) in zip(metric_cols, metric_values):
@@ -1199,91 +2087,92 @@ if page == "Dashboard":
                     unsafe_allow_html=True,
                 )
 
-        st.markdown('<div class="lb-section-heading">Today\'s focus</div>', unsafe_allow_html=True)
-        st.markdown('<div class="lb-section-subtitle">Small steps, consistent progress.</div>', unsafe_allow_html=True)
+        with st.container(key="lb-todays-focus"):
+            st.markdown(f'<div class="lb-section-heading">{tr("Today\'s focus")}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="lb-section-subtitle">{tr("Small steps, consistent progress.")}</div>', unsafe_allow_html=True)
 
-        with st.form("quick_task"):
-            c1, c2 = st.columns([3, 1])
-            with c1:
-                task_title = st.text_input("Add a study task", placeholder="e.g. Revise chemical reactions")
-            with c2:
-                task_subject = st.selectbox(
-                    "Subject",
-                    ["General", "Science", "Mathematics", "Social Science", "English", "Computer"],
-                )
-            if st.form_submit_button("Add task"):
-                if task_title.strip():
-                    execute(
-                        "INSERT INTO tasks(student_id,title,subject,due_date,created_at) VALUES(?,?,?,?,?)",
-                        (student["student_id"], task_title.strip(), task_subject, date.today().isoformat(), now_text()),
+            with st.form("quick_task"):
+                c1, c2 = st.columns([3, 1])
+                with c1:
+                    task_title = st.text_input(tr("Add a study task"), placeholder=tr("e.g. Revise chemical reactions"))
+                with c2:
+                    task_subject = st.selectbox(
+                        tr("Subject"),
+                        ["General", "Science", "Mathematics", "Social Science", "English", "Computer"],
                     )
-                    st.success("Task added.")
-                    st.rerun()
-                else:
-                    st.warning("Enter a task title.")
+                if st.form_submit_button(tr("Add task")):
+                    if task_title.strip():
+                        execute(
+                            "INSERT INTO tasks(student_id,title,subject,due_date,created_at) VALUES(?,?,?,?,?)",
+                            (student["student_id"], task_title.strip(), task_subject, date.today().isoformat(), now_text()),
+                        )
+                        st.success(tr("Task added."))
+                        st.rerun()
+                    else:
+                        st.warning(tr("Enter a task title."))
 
-        if tasks:
-            for task in tasks[:8]:
-                col_a, col_b = st.columns([5, 1])
-                col_a.write(
-                    ("Done: " if task["completed"] else "Pending: ")
-                    + task["title"] + f" | {task['subject']}"
-                )
-                if not task["completed"] and col_b.button("Done", key=f"dash_done_{task['id']}"):
-                    execute(
-                        "UPDATE tasks SET completed=1 WHERE id=? AND student_id=?",
-                        (task["id"], student["student_id"]),
+            if tasks:
+                for task in tasks[:8]:
+                    col_a, col_b = st.columns([5, 1])
+                    col_a.write(
+                        (tr("Done: ") if task["completed"] else tr("Pending: "))
+                        + task["title"] + f" | {task['subject']}"
                     )
-                    st.rerun()
-        else:
-            st.caption("No tasks yet. Add your first study task above.")
+                    if not task["completed"] and col_b.button(tr("Done"), key=f"dash_done_{task['id']}"):
+                        execute(
+                            "UPDATE tasks SET completed=1 WHERE id=? AND student_id=?",
+                            (task["id"], student["student_id"]),
+                        )
+                        st.rerun()
+            else:
+                st.caption(tr("No tasks yet. Add your first study task above."))
 
-        st.markdown('<div class="lb-section-heading">Continue learning</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="lb-section-heading">{tr("Continue learning")}</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
-        if c1.button("Organise a lesson", key="dashboard_lesson", use_container_width=True):
-            st.session_state.page = "Lesson Organizer"
+        if c1.button(tr("Organise a lesson"), key="dashboard_lesson", use_container_width=True):
+            set_page("Lesson Organizer")
             st.rerun()
-        if c2.button("Make revision notes", key="dashboard_notes", use_container_width=True):
-            st.session_state.page = "Note Maker"
+        if c2.button(tr("Make revision notes"), key="dashboard_notes", use_container_width=True):
+            set_page("Note Maker")
             st.rerun()
-        if c3.button("Start a quiz", key="dashboard_quiz", use_container_width=True):
-            st.session_state.page = "Quiz Center"
+        if c3.button(tr("Start a quiz"), key="dashboard_quiz", use_container_width=True):
+            set_page("Quiz Center")
             st.rerun()
 
-    st.markdown('<div class="lb-section-heading">Agriculture at a glance</div>', unsafe_allow_html=True)
-    st.markdown('<div class="lb-section-subtitle">Explore the tools available in your AgroBridge workspace.</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-heading">{tr("Agriculture at a glance")}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="lb-section-subtitle">{tr("Explore the tools available in your AgroBridge workspace.")}</div>', unsafe_allow_html=True)
 
     ag1, ag2 = st.columns(2, gap="medium")
     with ag1:
-        st.markdown("""
+        st.markdown(f"""
         <div class="lb-capability">
-          <strong>Leaf Disease Analysis</strong>
-          <p>Record crop symptoms and receive an AI-assisted educational assessment.</p>
+          <strong>{tr("Leaf Disease Analysis")}</strong>
+          <p>{tr("Record crop symptoms and receive an AI-assisted educational assessment.")}</p>
         </div>
         <div class="lb-capability">
-          <strong>Crop Health Reports</strong>
-          <p>Review the latest assessment available in your current session.</p>
+          <strong>{tr("Crop Health Reports")}</strong>
+          <p>{tr("Review the latest assessment available in your current session.")}</p>
         </div>
         """, unsafe_allow_html=True)
     with ag2:
-        st.markdown("""
+        st.markdown(f"""
         <div class="lb-capability">
-          <strong>Crop Monitoring</strong>
-          <p>Record growth-stage and field observations during your session.</p>
+          <strong>{tr("Crop Monitoring")}</strong>
+          <p>{tr("Record growth-stage and field observations during your session.")}</p>
         </div>
         <div class="lb-capability">
-          <strong>Treatment Guidance</strong>
-          <p>Explore general crop-care practices and when to consult an expert.</p>
+          <strong>{tr("Treatment Guidance")}</strong>
+          <p>{tr("Explore general crop-care practices and when to consult an expert.")}</p>
         </div>
         """, unsafe_allow_html=True)
 
-    st.caption("Report history and monitoring history are not yet stored permanently.")
+    st.caption(tr("Report history and monitoring history are not yet stored permanently."))
 
-    if st.button("Open AgroBridge workspace  →", key="dashboard_agro_footer", use_container_width=True):
-        st.session_state.page = "AgroBridge"
+    if st.button(tr("Open AgroBridge workspace") + "  ?", key="dashboard_agro_footer", use_container_width=True):
+        set_page("AgroBridge")
         st.rerun()
 elif page == "Learning Studio":
-    st.markdown("""
+    learning_studio_html = """
     <style>
     .ls-hero {
         position: relative;
@@ -1518,6 +2407,132 @@ elif page == "Learning Studio":
             transition: none !important;
         }
     }
+
+    /* LIFEBRIDGE_LEARNING_STUDIO_LIQUID_EMERALD_V1 */
+
+    div[class*="st-key-learning_studio_open_"] button {
+        position: relative !important;
+        isolation: isolate;
+        overflow: hidden;
+        min-height: 2.75rem;
+        border: 1px solid rgba(177,255,216,.66) !important;
+        border-radius: 15px !important;
+        color: #F2FFF8 !important;
+
+        background:
+            radial-gradient(120% 100% at 12% 0%,
+                rgba(190,255,222,.48), transparent 43%),
+            radial-gradient(90% 120% at 100% 100%,
+                rgba(0,255,145,.20), transparent 58%),
+            linear-gradient(145deg,
+                rgba(31,151,99,.76),
+                rgba(5,91,60,.79) 48%,
+                rgba(3,55,40,.84)) !important;
+
+        -webkit-backdrop-filter: blur(18px) saturate(165%);
+        backdrop-filter: blur(18px) saturate(165%);
+
+        box-shadow:
+            0 1px 1px rgba(255,255,255,.55) inset,
+            0 -1px 2px rgba(0,25,15,.24) inset,
+            0 0 0 1px rgba(45,235,144,.17),
+            0 5px 12px rgba(0,76,46,.15),
+            0 12px 24px rgba(16,112,68,.12),
+            0 0 17px rgba(35,230,132,.19) !important;
+
+        font-weight: 700 !important;
+        letter-spacing: .08px;
+        text-shadow: 0 1px 2px rgba(0,30,17,.35);
+
+        transition:
+            transform .25s cubic-bezier(.2,.75,.25,1),
+            box-shadow .25s ease,
+            filter .25s ease,
+            border-color .25s ease;
+    }
+
+    div[class*="st-key-learning_studio_open_"] button::before {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        background:
+            linear-gradient(112deg,
+                rgba(255,255,255,.31) 0%,
+                rgba(255,255,255,.12) 17%,
+                transparent 39%,
+                transparent 72%,
+                rgba(167,255,210,.10) 100%),
+            linear-gradient(180deg,
+                rgba(255,255,255,.17),
+                transparent 43%);
+    }
+
+    div[class*="st-key-learning_studio_open_"] button::after {
+        content: "";
+        position: absolute;
+        z-index: 0;
+        pointer-events: none;
+        inset: 1px;
+        border-radius: 13px;
+        border: 1px solid rgba(220,255,235,.19);
+        box-shadow:
+            0 1px 2px rgba(255,255,255,.20) inset,
+            0 -1px 2px rgba(0,30,18,.12) inset;
+    }
+
+    div[class*="st-key-learning_studio_open_"] button > div {
+        position: relative;
+        z-index: 1;
+    }
+
+    div[class*="st-key-learning_studio_open_"] button:hover {
+        color: #FFFFFF !important;
+        border-color: rgba(202,255,226,.92) !important;
+        background:
+            radial-gradient(120% 100% at 12% 0%,
+                rgba(190,255,222,.48), transparent 43%),
+            radial-gradient(90% 120% at 100% 100%,
+                rgba(0,255,145,.20), transparent 58%),
+            linear-gradient(145deg,
+                rgba(31,151,99,.76),
+                rgba(5,91,60,.79) 48%,
+                rgba(3,55,40,.84)) !important;
+        filter: brightness(1.10) saturate(1.12);
+        transform: translateY(-2px);
+        box-shadow:
+            0 1px 2px rgba(255,255,255,.68) inset,
+            0 -1px 2px rgba(0,25,15,.19) inset,
+            0 0 0 1px rgba(50,255,155,.28),
+            0 7px 16px rgba(0,90,52,.20),
+            0 14px 27px rgba(16,130,77,.16),
+            0 0 24px rgba(35,245,139,.31) !important;
+    }
+
+    div[class*="st-key-learning_studio_open_"] button:active {
+        transform: translateY(1px) scale(.99);
+        filter: brightness(.97);
+        box-shadow:
+            0 2px 5px rgba(0,30,18,.20) inset,
+            0 0 0 1px rgba(50,255,155,.15),
+            0 2px 6px rgba(0,70,42,.12) !important;
+    }
+
+    div[class*="st-key-learning_studio_open_"] button:focus-visible {
+        outline: 3px solid rgba(35,205,123,.30) !important;
+        outline-offset: 3px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        div[class*="st-key-learning_studio_open_"] button {
+            transition: none !important;
+        }
+    }
+
+    /* END LIFEBRIDGE_LEARNING_STUDIO_LIQUID_EMERALD_V1 */
+
     </style>
     <div class="ls-hero">
         <div class="ls-eyebrow">Your personal learning space</div>
@@ -1530,7 +2545,20 @@ elif page == "Learning Studio":
     <div class="ls-section-subtitle">
         Choose a space and pick up where your curiosity takes you.
     </div>
-    """, unsafe_allow_html=True)
+    """
+    for source_text in (
+        "Your personal learning space",
+        "Learn with clarity.",
+        "Grow with confidence.",
+        "The learning workspace",
+        "Explore your tools",
+        "Everything you need to explore ideas, build understanding",
+        "and make every study session count",
+        "all in one place.",
+        "Choose a space and pick up where your curiosity takes you.",
+    ):
+        learning_studio_html = learning_studio_html.replace(source_text, tr(source_text))
+    st.markdown(learning_studio_html, unsafe_allow_html=True)
 
     studio_tools = [
         ("Lessons", "Lesson Organizer", "\U0001F4D8",
@@ -1553,6 +2581,8 @@ elif page == "Learning Studio":
 
     columns = st.columns(2, gap="medium")
     for index, (label, target, icon, description) in enumerate(studio_tools):
+        display_label = tr(label)
+        display_description = tr(description)
         with columns[index % 2]:
             st.markdown(
                 f"""
@@ -1565,18 +2595,18 @@ elif page == "Learning Studio":
                             {index + 1:02d} / 08
                         </span>
                     </div>
-                    <h3>{label}</h3>
-                    <p>{description}</p>
+                    <h3>{display_label}</h3>
+                    <p>{display_description}</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             if st.button(
-                f"Open {label}  →",
+                f"{tr('Open')} {display_label}  →",
                 key=f"learning_studio_open_{target}",
                 use_container_width=True,
             ):
-                st.session_state.page = target
+                set_page(target)
                 st.rerun()
 
 # ---------------------------- PAGE: LESSON ORGANIZER ----------------------------
@@ -1795,7 +2825,11 @@ elif page == "Quiz Center":
         st.stop()
 
     quiz_topic = st.text_input("Quiz title / topic", placeholder="e.g. Photosynthesis", key="quiz_topic_input")
-    count = st.selectbox("Number of questions", [5, 10], index=0, key="quiz_question_count")
+    question_count_option = st.selectbox("Number of questions", [5, 10, 15, 20, "Custom"], index=0, key="quiz_question_count")
+    if question_count_option == "Custom":
+        count = st.number_input("Custom question count", min_value=1, max_value=100, value=25, step=1, key="quiz_custom_question_count")
+    else:
+        count = question_count_option
     st.markdown("<div class='lb-card'><b>Choose your quiz source</b><br><span class='lb-muted'>Gemini can generate quizzes from any topic or your supplied learning material.</span></div>", unsafe_allow_html=True)
     title_tab, text_tab, picture_tab, pdf_tab = st.tabs(["① Topic title", "② Paste paragraph", "③ Upload picture", "④ Upload PDF"])
 
@@ -2439,44 +3473,54 @@ elif page == "Leaderboard":
 # ---------------------------- PAGE: PROFILE ----------------------------
 
 elif page == "My Profile":
-    st.title("My Profile")
+    st.title(tr("My Profile"))
     if not require_student():
         with st.form("create_profile_profile"):
-            name = st.text_input("Student name")
-            grade = st.selectbox("Class / grade", ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"])
-            school = st.text_input("School (optional)")
-            language = st.selectbox("Preferred language", ["English", "Hindi", "Punjabi"])
-            submit = st.form_submit_button("Create profile")
+            name = st.text_input(tr("Student name"))
+            grade = st.selectbox(tr("Class / grade"), ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"])
+            school = st.text_input(tr("School (optional)"))
+            language = st.selectbox(
+                tr("Preferred language"),
+                list(SUPPORTED_LANGUAGES),
+                format_func=lambda code: SUPPORTED_LANGUAGES[code],
+            )
+            submit = st.form_submit_button(tr("Create profile"))
         if submit:
             if name.strip():
                 create_student(name, grade, school, language)
                 st.rerun()
             else:
-                st.error("Enter your name.")
+                st.error(tr("Enter your name."))
     else:
         st.markdown('<div class="lb-card">', unsafe_allow_html=True)
-        st.write("**Student name:**", student["name"])
-        st.write("**Student ID:**", student["student_id"])
-        st.write("**Class:**", student["grade"])
-        st.write("**School:**", student["school"] or "Not provided")
-        st.write("**Preferred language:**", student["language"])
-        st.write("**Profile created:**", student["created_at"][:10])
+        st.write(f"**{tr('Student name')}:**", student["name"])
+        st.write(f"**{tr('Student ID')}:**", student["student_id"])
+        st.write(f"**{tr('Class')}:**", student["grade"])
+        st.write(f"**{tr('School')}:**", student["school"] or tr("Not provided"))
+        st.write(f"**{tr('Preferred language')}:**", student["language"])
+        st.write(f"**{tr('Profile created')}:**", student["created_at"][:10])
         st.markdown('</div>', unsafe_allow_html=True)
-        st.caption("Your information is stored locally in lifebridge_data/lifebridge.db on this computer.")
+        st.caption(tr("Your information is stored locally in lifebridge_data/lifebridge.db on this computer."))
         with st.form("edit_profile"):
-            new_name = st.text_input("Update name", value=student["name"])
-            new_grade = st.selectbox("Update class", ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"], index=["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"].index(student["grade"]) if student["grade"] in ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"] else 5)
-            new_school = st.text_input("Update school", value=student["school"])
-            new_language = st.selectbox("Update language", ["English", "Hindi", "Punjabi"], index=["English", "Hindi", "Punjabi"].index(student["language"]) if student["language"] in ["English", "Hindi", "Punjabi"] else 0)
-            save = st.form_submit_button("Save profile")
+            new_name = st.text_input(tr("Update name"), value=student["name"])
+            new_grade = st.selectbox(tr("Update class"), ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"], index=["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"].index(student["grade"]) if student["grade"] in ["Class 8", "Class 9", "Class 10", "Class 11", "Class 12", "Other"] else 5)
+            new_school = st.text_input(tr("Update school"), value=student["school"])
+            new_language = st.selectbox(
+                tr("Update language"),
+                list(SUPPORTED_LANGUAGES),
+                index=list(SUPPORTED_LANGUAGES).index(student["language"])
+                if student["language"] in SUPPORTED_LANGUAGES else 0,
+                format_func=lambda code: SUPPORTED_LANGUAGES[code],
+            )
+            save = st.form_submit_button(tr("Save profile"))
         if save:
             if new_name.strip():
                 execute("UPDATE students SET name=?,grade=?,school=?,language=? WHERE student_id=?",
                         (new_name.strip(), new_grade, new_school.strip(), new_language, student["student_id"]))
-                st.success("Profile updated.")
+                st.success(tr("Profile updated."))
                 st.rerun()
             else:
-                st.error("Name cannot be empty.")
+                st.error(tr("Name cannot be empty."))
 
 
 
@@ -2511,6 +3555,11 @@ elif page == "Calculator":
         min-height: 48px;
         font-size: 16px;
         font-weight: 500;
+    }
+    @media (max-width: 640px) {
+        .stHorizontalBlock { flex-wrap: nowrap !important; gap: 4px !important; }
+        .stHorizontalBlock > [data-testid=column] { min-width: 0 !important; width: 0 !important; flex: 1 1 0% !important; }
+        .stHorizontalBlock [data-testid=stButton] button { min-height: 42px !important; padding: 4px 1px !important; font-size: 12px !important; white-space: nowrap !important; border-radius: 10px !important; }
     }
     </style>
     """, unsafe_allow_html=True)
@@ -2722,8 +3771,9 @@ elif page == "Calculator":
     st.caption("Scientific functions · DEG/RAD · Powers · Percentages · History")
 
 elif page == "Translator":
-    st.title("Translator")
-    st.caption("Translate text between languages with Merycle's AI engine.")
+    st.markdown("## Language Studio")
+    st.caption("Natural translations that preserve meaning, context and tone.")
+    st.divider()
 
     languages = [
         "Auto-detect", "English", "Hindi", "Punjabi", "Urdu",
@@ -2765,18 +3815,16 @@ elif page == "Translator":
             )
 
             prompt = f"""
-Translate the following text accurately into {target_language}.
+Translate the text naturally into {target_language}.
 {language_instruction}.
 
-Preserve the original meaning, tone, names, numbers, and formatting.
-Return only the translated text. Do not add explanations.
-
+Preserve meaning, intent, tone, names, numbers, punctuation and paragraph formatting. Translate idioms naturally. Do not omit or invent information. Return only the translated text.
 TEXT:
 {translation_text}
 """
 
             try:
-                with st.spinner("Merycle is translating..."):
+                with st.spinner("Translating text..."):
                     translated = gemini_generate(prompt, temperature=0.1)
 
                 st.session_state["life_translator_result"] = translated
@@ -2897,22 +3945,155 @@ elif page == "Merycle Chatbot":
         margin-bottom:13px;
     }
 
-    /* Streamlit chat input */
+            /* LIFEBRIDGE_MERYCLE_CHATBOT_MATCH_ASK_COMPOSER_V1 */
+
+    /* Remove the oversized opaque bottom sheet */
+    [data-testid="stBottom"],
+    [data-testid="stBottom"] > div {
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* Outer Streamlit chat-input area stays completely transparent */
     [data-testid="stChatInput"] {
-        border:1px solid rgba(130,145,165,.27)!important;
-        border-radius:19px!important;
-        background:var(--secondary-background-color)!important;
-        box-shadow:0 7px 28px rgba(20,35,55,.055)!important;
+        box-sizing: border-box !important;
+        min-height: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
     }
 
-    [data-testid="stChatInput"]:focus-within {
-        border-color:#9AADC7!important;
-        box-shadow:0 0 0 3px rgba(105,135,175,.09)!important;
+    /* The actual capsule: compact, rounded and softly translucent */
+    [data-testid="stChatInput"] > div {
+        box-sizing: border-box !important;
+        display: flex !important;
+        align-items: center !important;
+        min-height: 49px !important;
+        height: 49px !important;
+        padding: 3px 5px 3px 12px !important;
+        border: 1px solid rgba(132,143,137,.48) !important;
+        border-radius: 999px !important;
+        background: linear-gradient(
+            145deg,
+            rgba(255,255,255,.91),
+            rgba(237,242,238,.88) 52%,
+            rgba(226,234,228,.84)
+        ) !important;
+        box-shadow:
+            0 3px 12px rgba(35,52,39,.075),
+            0 1px 2px rgba(255,255,255,.95) inset !important;
+        backdrop-filter: blur(22px) saturate(150%) !important;
+        -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+        transition:
+            border-color .2s ease,
+            box-shadow .2s ease !important;
     }
 
+    [data-testid="stChatInput"] > div:focus-within {
+        border-color: rgba(82,125,96,.68) !important;
+        box-shadow:
+            0 0 0 3px rgba(91,132,104,.10),
+            0 3px 12px rgba(35,52,39,.07) !important;
+    }
+
+    /* Remove BaseWeb's separate rectangular textarea border */
+    [data-testid="stChatInput"] [data-baseweb="textarea"],
+    [data-testid="stChatInput"] [data-baseweb="textarea"]:focus-within,
+    [data-testid="stChatInput"] [data-baseweb="textarea"] > div {
+        min-height: 36px !important;
+        border: 0 !important;
+        outline: 0 !important;
+        border-radius: 999px !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    /* Match the compact Ask MeryCle text spacing */
     [data-testid="stChatInput"] textarea {
-        font-size:.96rem!important;
+        box-sizing: border-box !important;
+        height: 36px !important;
+        min-height: 36px !important;
+        max-height: 36px !important;
+        padding: 8px 8px !important;
+        margin: 0 !important;
+        border: 0 !important;
+        outline: 0 !important;
+        border-radius: 999px !important;
+        color: #263B30 !important;
+        -webkit-text-fill-color: #263B30 !important;
+        caret-color: #246C49 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        font-size: 13px !important;
+        line-height: 20px !important;
     }
+
+    [data-testid="stChatInput"] textarea::placeholder {
+        color: #819087 !important;
+        -webkit-text-fill-color: #819087 !important;
+        opacity: 1 !important;
+    }
+
+    /* Compact circular emerald send button */
+    [data-testid="stChatInput"] button {
+        box-sizing: border-box !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        max-width: 38px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        padding: 0 !important;
+        border: 1px solid rgba(255,255,255,.34) !important;
+        border-radius: 50% !important;
+        background: linear-gradient(
+            145deg,
+            #789784 0%,
+            #456F59 48%,
+            #244A39 100%
+        ) !important;
+        box-shadow:
+            0 3px 9px rgba(25,75,46,.22),
+            0 1px 1px rgba(255,255,255,.28) inset !important;
+        transition:
+            transform .2s ease,
+            box-shadow .2s ease,
+            filter .2s ease !important;
+    }
+
+    [data-testid="stChatInput"] button:hover {
+        transform: translateY(-1px) scale(1.035) !important;
+        filter: brightness(1.08) !important;
+        box-shadow:
+            0 5px 13px rgba(25,75,46,.27),
+            0 1px 1px rgba(255,255,255,.32) inset !important;
+    }
+
+    [data-testid="stChatInput"] button:active {
+        transform: scale(.96) !important;
+    }
+
+    [data-testid="stChatInput"] button svg {
+        color: #F2FFF8 !important;
+        fill: #F2FFF8 !important;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        [data-testid="stChatInput"] > div,
+        [data-testid="stChatInput"] button {
+            transition: none !important;
+        }
+    }
+
+    /* END LIFEBRIDGE_MERYCLE_CHATBOT_MATCH_ASK_COMPOSER_V1 */
 
     /* Remove default chat avatars if any remain */
     [data-testid="chatAvatarIcon-user"],
@@ -2936,32 +4117,47 @@ elif page == "Merycle Chatbot":
     </style>
     """, unsafe_allow_html=True)
 
-    st.markdown("""
+    st.markdown(f"""
     <div class="merycle-header">
         <div class="merycle-brand">
             <div class="merycle-title">Merycle</div>
-            <div class="merycle-subtitle">Your personal learning companion</div>
+            <div class="merycle-subtitle">{tr('Your personal learning companion')}</div>
         </div>
     </div>
     """, unsafe_allow_html=True)
 
+    student_id = st.session_state.get("student_id")
+    if "merycle_conversation_id" not in st.session_state:
+        st.session_state.merycle_conversation_id = None
+    recent_chats = query_all("SELECT conversation_id, title, updated_at FROM merycle_conversations WHERE student_id=? ORDER BY updated_at DESC LIMIT 8", (student_id,))
+    with st.expander(tr("Recent chats"), expanded=False):
+        if not recent_chats:
+            st.caption(tr("No saved conversations yet."))
+        for chat in recent_chats:
+            if st.button(str(chat[1])[:42], key="merycle_open_" + str(chat[0])):
+                saved = query_all("SELECT messages_json FROM merycle_conversations WHERE conversation_id=? AND student_id=?", (chat[0], student_id))
+                if saved:
+                    st.session_state.merycle_messages = json.loads(saved[0][0])
+                    st.session_state.merycle_conversation_id = chat[0]
+                    st.rerun()
     if "merycle_messages" not in st.session_state:
         st.session_state.merycle_messages = []
 
     if st.session_state.merycle_messages:
         left, right = st.columns([5, 1])
         with right:
-            if st.button("New chat", key="merycle_clear_chat", use_container_width=True):
+            if st.button(tr("New chat"), key="merycle_clear_chat", use_container_width=True):
                 st.session_state.merycle_messages = []
+                st.session_state.merycle_conversation_id = None
                 st.rerun()
 
     else:
-        st.markdown("""
+        st.markdown(f"""
         <div class="merycle-welcome">
-            <h1>What can I help you understand?</h1>
+            <h1>{tr('What can I help you understand?')}</h1>
             <p>
-                Bring your questions, ideas and curiosity.
-                Let's work through them together.
+                {tr('Bring your questions, ideas and curiosity.')}
+                {tr('Work through them together.')}
             </p>
         </div>
         """, unsafe_allow_html=True)
@@ -2990,7 +4186,7 @@ elif page == "Merycle Chatbot":
                 st.markdown(message["content"])
 
     prompt = st.chat_input(
-        "Message Merycle...",
+        tr("Message Merycle..."),
         max_chars=3000,
     )
 
@@ -3021,7 +4217,7 @@ You are Merycle, a friendly, patient and knowledgeable student study assistant.
 
 Your teaching rules:
 1. Explain concepts in simple, clear language, using Class 10 level as the default.
-2. Adapt to the student's language: English, Hindi or Hinglish.
+2. Reply in the student's selected language: {student['language'] if student is not None else 'English'}.
 3. Explain the reasoning step by step instead of giving only the final answer.
 4. For maths and science problems, show the method and important steps.
 5. Use short examples when they make an explanation easier.
@@ -3044,7 +4240,7 @@ Reply to the latest student message as Merycle.
                 unsafe_allow_html=True
             )
 
-            with st.spinner("Thinking..."):
+            with st.spinner(tr("Thinking...")):
                 try:
                     answer = gemini_generate(ai_prompt, temperature=0.4)
                 except Exception as e:
@@ -3062,6 +4258,1002 @@ Reply to the latest student message as Merycle.
             "role": "assistant",
             "content": answer,
         })
+        conversation_id = st.session_state.merycle_conversation_id
+        if not conversation_id:
+            conversation_id = uuid.uuid4().hex
+            st.session_state.merycle_conversation_id = conversation_id
+        saved_at = __import__("datetime").datetime.now().isoformat(timespec="seconds")
+        title = next((m["content"] for m in st.session_state.merycle_messages if m["role"] == "user"), "New conversation")[:60]
+        save_sql = "INSERT INTO merycle_conversations (conversation_id, student_id, title, messages_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(conversation_id) DO UPDATE SET title=excluded.title, messages_json=excluded.messages_json, updated_at=excluded.updated_at"
+        execute(save_sql, (conversation_id, student_id, title, json.dumps(st.session_state.merycle_messages, ensure_ascii=False), saved_at, saved_at))
+
+elif page == "MeryCle Studio":
+    render_merycle_studio(student["language"] if student is not None else "English")
 
 elif page == "AgroBridge":
     render_agrobridge(gemini_generate, student, query_all, execute)
+
+# MERYCLE QUICK CHAT FLOATING WIDGET
+st.markdown(
+    """
+    <style>
+
+.st-key-merycle_quick_launcher {
+    position: fixed !important;
+    right: 12px !important;
+    bottom: 12px !important;
+    left: auto !important;
+    top: auto !important;
+    z-index: 99999 !important;
+    width: fit-content !important;
+    max-width: calc(100vw - 24px) !important;
+}
+.st-key-merycle_quick_launcher > div[data-testid="stVerticalBlock"] {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    gap: 10px !important;
+}
+
+/* LIFEBRIDGE_MERYCLE_PANEL_GLASS_V2 */
+
+.st-key-merycle_quick_panel {
+    position: relative !important;
+    isolation: isolate !important;
+    overflow: hidden !important;
+    width: 380px !important;
+    max-width: calc(100vw - 24px) !important;
+    color: #26332B !important;
+    background:
+        radial-gradient(120% 85% at 5% 0%,
+            rgba(198,255,220,.56), transparent 48%),
+        radial-gradient(90% 100% at 100% 100%,
+            rgba(75,190,125,.13), transparent 58%),
+        linear-gradient(145deg,
+            rgba(250,255,251,.97),
+            rgba(235,247,239,.96) 55%,
+            rgba(224,241,229,.97)) !important;
+    border: 1px solid rgba(151,205,171,.62) !important;
+    border-radius: 24px !important;
+    padding: 15px !important;
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.9) inset,
+        0 -1px 2px rgba(39,91,57,.08) inset,
+        0 0 0 1px rgba(65,170,105,.08),
+        0 12px 30px rgba(33,91,56,.13),
+        0 24px 55px rgba(22,65,39,.18) !important;
+    backdrop-filter: blur(24px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+}
+
+.st-key-merycle_quick_controls {
+    width: 100% !important;
+}
+
+.st-key-merycle_quick_controls [data-testid="stHorizontalBlock"] {
+    align-items: center !important;
+    gap: 9px !important;
+}
+
+.st-key-merycle_quick_controls button,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button {
+    position: relative !important;
+    isolation: isolate !important;
+    overflow: hidden !important;
+    min-height: 40px !important;
+    border: 1px solid rgba(177,255,216,.66) !important;
+    border-radius: 14px !important;
+    color: #F2FFF8 !important;
+    background:
+        radial-gradient(120% 100% at 12% 0%,
+            rgba(190,255,222,.48), transparent 43%),
+        radial-gradient(90% 120% at 100% 100%,
+            rgba(0,255,145,.20), transparent 58%),
+        linear-gradient(145deg,
+            rgba(31,151,99,.92),
+            rgba(5,91,60,.94) 48%,
+            rgba(3,55,40,.97)) !important;
+    box-shadow:
+        0 1px 1px rgba(255,255,255,.55) inset,
+        0 -1px 2px rgba(0,25,15,.24) inset,
+        0 0 0 1px rgba(45,235,144,.12),
+        0 5px 12px rgba(0,76,46,.13),
+        0 0 17px rgba(35,230,132,.13) !important;
+    backdrop-filter: blur(18px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: .08px !important;
+    text-shadow: 0 1px 2px rgba(0,30,17,.35) !important;
+    transition:
+        transform .25s cubic-bezier(.2,.75,.25,1),
+        box-shadow .25s ease,
+        filter .25s ease !important;
+}
+
+.st-key-merycle_quick_controls button::before,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+        linear-gradient(112deg,
+            rgba(255,255,255,.31) 0%,
+            rgba(255,255,255,.12) 17%,
+            transparent 39%,
+            transparent 72%,
+            rgba(167,255,210,.10) 100%),
+        linear-gradient(180deg,
+            rgba(255,255,255,.17),
+            transparent 43%);
+}
+
+.st-key-merycle_quick_controls button::after,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button::after {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    inset: 1px;
+    border-radius: inherit;
+    border: 1px solid rgba(220,255,235,.19);
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.20) inset,
+        0 -1px 2px rgba(0,30,18,.12) inset;
+}
+
+.st-key-merycle_quick_controls button > div,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button > div {
+    position: relative !important;
+    z-index: 1 !important;
+}
+
+.st-key-merycle_quick_controls .st-key-merycle_quick_clear button {
+    color: #426451 !important;
+    text-shadow: none !important;
+    border: 1px solid rgba(135,190,151,.62) !important;
+    background:
+        linear-gradient(145deg,
+            rgba(255,255,255,.88),
+            rgba(225,244,231,.82)) !important;
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.95) inset,
+        0 4px 12px rgba(43,105,66,.09),
+        0 0 0 1px rgba(102,175,125,.07) !important;
+}
+
+.st-key-merycle_quick_controls button:hover,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button:hover {
+    filter: brightness(1.10) saturate(1.12) !important;
+    transform: translateY(-2px) !important;
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.68) inset,
+        0 -1px 2px rgba(0,25,15,.19) inset,
+        0 0 0 1px rgba(50,255,155,.22),
+        0 7px 16px rgba(0,90,52,.18),
+        0 0 22px rgba(35,245,139,.23) !important;
+}
+
+.st-key-merycle_quick_controls .st-key-merycle_quick_clear button:hover {
+    color: #315B42 !important;
+    background:
+        linear-gradient(145deg,
+            rgba(255,255,255,.98),
+            rgba(215,241,223,.94)) !important;
+}
+
+.st-key-merycle_quick_controls button:active,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button:active {
+    transform: translateY(1px) scale(.99) !important;
+}
+
+.st-key-merycle_quick_messages_view {
+    background:
+        linear-gradient(145deg,
+            rgba(255,255,255,.88),
+            rgba(242,250,244,.84)) !important;
+    border: 1px solid rgba(174,207,182,.64) !important;
+    border-radius: 17px !important;
+    padding: 10px 12px !important;
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.9) inset,
+        0 5px 16px rgba(41,91,55,.06) !important;
+    backdrop-filter: blur(16px) saturate(130%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+}
+
+.st-key-merycle_quick_messages_view [data-testid="stChatMessage"] {
+    background: rgba(230,245,234,.48) !important;
+    border: 1px solid rgba(193,220,199,.35) !important;
+    border-radius: 13px !important;
+    box-shadow: none !important;
+    padding: 8px 9px !important;
+    margin-bottom: 7px !important;
+}
+
+.st-key-merycle_quick_messages_view [data-testid="stMarkdown"] p {
+    color: #304638 !important;
+    line-height: 1.55 !important;
+    margin-bottom: 7px !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] {
+    border: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stTextInput"] {
+    margin: 0 !important;
+}
+
+.st-key-merycle_quick_panel [data-baseweb="input"] {
+    min-height: 46px !important;
+    background: rgba(255,255,255,.88) !important;
+    border: 1px solid rgba(151,195,162,.65) !important;
+    border-radius: 999px !important;
+    box-shadow:
+        0 1px 2px rgba(255,255,255,.95) inset,
+        0 3px 10px rgba(37,91,54,.06) !important;
+    transition: border-color .2s ease, box-shadow .2s ease !important;
+}
+
+.st-key-merycle_quick_panel [data-baseweb="input"]:focus-within {
+    border-color: rgba(65,157,99,.85) !important;
+    box-shadow:
+        0 0 0 3px rgba(67,174,105,.12),
+        0 1px 2px rgba(255,255,255,.95) inset !important;
+}
+
+.st-key-merycle_quick_panel [data-baseweb="input"] input {
+    color: #263F30 !important;
+    background: transparent !important;
+    padding: 10px 15px !important;
+}
+
+.st-key-merycle_quick_panel [data-baseweb="input"] input::placeholder {
+    color: #819487 !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button {
+    min-height: 44px !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    border-radius: 50% !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-key-merycle_quick_controls button,
+    .st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button {
+        transition: none !important;
+    }
+}
+
+
+/* LIFEBRIDGE_MERYCLE_PANEL_READABLE_TEXT_V1 */
+
+/* Panel-wide readable typography */
+.st-key-merycle_quick_panel,
+.st-key-merycle_quick_panel [data-testid="stMarkdown"],
+.st-key-merycle_quick_panel [data-testid="stMarkdown"] p,
+.st-key-merycle_quick_panel [data-testid="stMarkdown"] li,
+.st-key-merycle_quick_panel [data-testid="stMarkdown"] span,
+.st-key-merycle_quick_panel label,
+.st-key-merycle_quick_panel [data-testid="stCaptionContainer"],
+.st-key-merycle_quick_panel [data-testid="stCaptionContainer"] p {
+    color: #263B30 !important;
+    -webkit-text-fill-color: #263B30 !important;
+}
+
+/* Conversation text */
+.st-key-merycle_quick_messages_view,
+.st-key-merycle_quick_messages_view *,
+.st-key-merycle_quick_messages_view [data-testid="stMarkdown"] *,
+.st-key-merycle_quick_messages_view [data-testid="stChatMessage"] p {
+    color: #304638 !important;
+    -webkit-text-fill-color: #304638 !important;
+}
+
+/* Chat input */
+.st-key-merycle_quick_panel [data-baseweb="input"] input {
+    color: #263B30 !important;
+    -webkit-text-fill-color: #263B30 !important;
+    caret-color: #246C49 !important;
+}
+
+.st-key-merycle_quick_panel [data-baseweb="input"] input::placeholder {
+    color: #718477 !important;
+    -webkit-text-fill-color: #718477 !important;
+    opacity: 1 !important;
+}
+
+/* Emerald control buttons: white text */
+.st-key-merycle_quick_controls button,
+.st-key-merycle_quick_controls button *,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button,
+.st-key-merycle_quick_panel [data-testid="stFormSubmitButton"] button * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+/* Light glass Clear button: dark readable text */
+.st-key-merycle_quick_controls .st-key-merycle_quick_clear button,
+.st-key-merycle_quick_controls .st-key-merycle_quick_clear button * {
+    color: #315B42 !important;
+    -webkit-text-fill-color: #315B42 !important;
+}
+
+
+/* LIFEBRIDGE_MERYCLE_APPLE_CHAT_V1 */
+
+/* Remove the old Streamlit chat-message presentation completely */
+.st-key-merycle_quick_messages_view [data-testid="stChatMessage"],
+.st-key-merycle_quick_messages_view [data-testid="chatAvatarIcon"],
+.st-key-merycle_quick_messages_view [data-testid="chatAvatar"],
+.st-key-merycle_quick_messages_view [data-testid="stChatMessageAvatar"] {
+    display: none !important;
+}
+
+/* Message row spacing */
+.st-key-merycle_quick_messages_view [data-testid="stHorizontalBlock"] {
+    align-items: flex-end !important;
+    gap: 0 !important;
+    margin: 0 0 9px !important;
+}
+
+/* Shared bubble surface */
+.st-key-merycle_quick_messages_view [class*="st-key-merycle_quick_user_"] [data-testid="stMarkdownContainer"],
+.st-key-merycle_quick_messages_view [class*="st-key-merycle_quick_assistant_"] [data-testid="stMarkdownContainer"] {
+    display: block !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    padding: 10px 13px !important;
+    border-radius: 17px !important;
+    font-size: 12.5px !important;
+    line-height: 1.58 !important;
+    overflow-wrap: anywhere !important;
+}
+
+/* Student: right-aligned muted sage */
+.st-key-merycle_quick_messages_view [class*="st-key-merycle_quick_user_"] [data-testid="stMarkdownContainer"] {
+    margin-left: auto !important;
+    background: linear-gradient(145deg,
+        rgba(220,237,226,.98),
+        rgba(202,225,210,.96)) !important;
+    border: 1px solid rgba(117,158,131,.34) !important;
+    border-bottom-right-radius: 6px !important;
+    box-shadow:
+        0 3px 10px rgba(38,76,51,.075),
+        0 1px 1px rgba(255,255,255,.82) inset !important;
+}
+
+/* MeryCle: left-aligned soft ivory */
+.st-key-merycle_quick_messages_view [class*="st-key-merycle_quick_assistant_"] [data-testid="stMarkdownContainer"] {
+    margin-right: auto !important;
+    background: linear-gradient(145deg,
+        rgba(255,255,255,.96),
+        rgba(247,249,246,.94)) !important;
+    border: 1px solid rgba(190,199,190,.42) !important;
+    border-bottom-left-radius: 6px !important;
+    box-shadow:
+        0 3px 11px rgba(35,52,39,.055),
+        0 1px 1px rgba(255,255,255,.95) inset !important;
+}
+
+/* Consistent readable message typography */
+.st-key-merycle_quick_messages_view [data-testid="stMarkdownContainer"],
+.st-key-merycle_quick_messages_view [data-testid="stMarkdownContainer"] * {
+    color: #304638 !important;
+    -webkit-text-fill-color: #304638 !important;
+}
+
+.st-key-merycle_quick_messages_view [data-testid="stMarkdownContainer"] p {
+    font-size: 12.5px !important;
+    line-height: 1.58 !important;
+    margin: 0 0 6px !important;
+}
+
+.st-key-merycle_quick_messages_view [data-testid="stMarkdownContainer"] p:last-child {
+    margin-bottom: 0 !important;
+}
+
+
+/* Unified glass chat composer */
+.st-key-merycle_quick_chat_form [data-testid="stForm"] {
+    border: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="stHorizontalBlock"] {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 0 !important;
+    min-height: 50px !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="column"]:first-child {
+    width: 100% !important;
+    min-width: 100% !important;
+    flex: 1 1 100% !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="column"]:last-child {
+    position: absolute !important;
+    right: 6px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    flex: 0 0 38px !important;
+    z-index: 10 !important;
+    padding: 0 !important;
+}
+
+.st-key-merycle_quick_chat_form [data-baseweb="input"] {
+    width: 100% !important;
+    min-height: 49px !important;
+    background: rgba(255,255,255,.78) !important;
+    border: 1px solid rgba(133,126,158,.38) !important;
+    border-radius: 999px !important;
+    box-shadow:
+        0 3px 12px rgba(35,31,52,.075),
+        0 1px 2px rgba(255,255,255,.95) inset !important;
+    backdrop-filter: blur(22px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+    transition: border-color .2s ease, box-shadow .2s ease !important;
+}
+
+.st-key-merycle_quick_chat_form [data-baseweb="input"]:focus-within {
+    border-color: rgba(82,125,96,.68) !important;
+    box-shadow:
+        0 0 0 3px rgba(91,132,104,.10),
+        0 3px 12px rgba(35,31,52,.07) !important;
+}
+
+.st-key-merycle_quick_chat_form [data-baseweb="input"] input {
+    color: #263B30 !important;
+    -webkit-text-fill-color: #263B30 !important;
+    background: transparent !important;
+    padding: 12px 58px 12px 18px !important;
+    font-size: 13px !important;
+}
+
+.st-key-merycle_quick_chat_form [data-baseweb="input"] input::placeholder {
+    color: #819087 !important;
+    -webkit-text-fill-color: #819087 !important;
+    opacity: 1 !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="InputInstructions"],
+.st-key-merycle_quick_chat_form [data-testid="stInputInstructions"] {
+    display: none !important;
+}
+
+/* Floating circular emerald send button */
+.st-key-merycle_quick_chat_form [data-testid="stFormSubmitButton"] {
+    width: 38px !important;
+    min-width: 38px !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="stFormSubmitButton"] button {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    background: linear-gradient(145deg,
+        #789784 0%,
+        #47765A 52%,
+        #244D3A 100%) !important;
+    border: 1px solid rgba(189,235,202,.52) !important;
+    box-shadow:
+        0 2px 5px rgba(255,255,255,.25) inset,
+        0 3px 10px rgba(31,83,52,.25) !important;
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    transition: transform .2s ease, box-shadow .2s ease !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="stFormSubmitButton"] button:hover {
+    transform: scale(1.06) !important;
+    box-shadow:
+        0 2px 5px rgba(255,255,255,.28) inset,
+        0 5px 13px rgba(31,83,52,.30) !important;
+}
+
+.st-key-merycle_quick_chat_form [data-testid="stFormSubmitButton"] button * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-key-merycle_quick_chat_form [data-testid="stFormSubmitButton"] button {
+        transition: none !important;
+    }
+}
+
+/* END LIFEBRIDGE_MERYCLE_APPLE_CHAT_V1 */
+
+
+/* END LIFEBRIDGE_MERYCLE_PANEL_READABLE_TEXT_V1 */
+
+/* END LIFEBRIDGE_MERYCLE_PANEL_GLASS_V2 */
+
+.st-key-merycle_quick_toggle {
+    width: 68px !important;
+    align-self: flex-end !important;
+    margin-left: auto !important;
+}
+/* LIFEBRIDGE_MERYCLE_LIQUID_EMERALD_V1 */
+.st-key-merycle_quick_launcher .st-key-merycle_quick_toggle button {
+    position: relative !important;
+    isolation: isolate !important;
+    overflow: hidden !important;
+    width: 68px !important;
+    min-width: 68px !important;
+    height: 68px !important;
+    min-height: 68px !important;
+    padding: 5px !important;
+    border-radius: 15px !important;
+    background:
+        radial-gradient(circle at 28% 18%, rgba(255,255,255,.20), transparent 42%),
+        linear-gradient(145deg, #789784 0%, #557966 27%, #3A6251 61%, #203F35 100%) !important;
+    color: #FFFFFF !important;
+    border: 1px solid rgba(255,255,255,.42) !important;
+    box-shadow:
+        0 9px 28px rgba(20,63,46,.38),
+        0 3px 8px rgba(10,36,28,.28),
+        inset 0 1px 2px rgba(255,255,255,.42),
+        inset 0 -3px 7px rgba(8,35,25,.38) !important;
+    backdrop-filter: blur(16px) saturate(1.4) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(1.4) !important;
+    font-size: 9px !important;
+    font-weight: 750 !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+    white-space: normal !important;
+    transition: transform .25s ease, box-shadow .25s ease, filter .25s ease !important;
+}
+/* LIFEBRIDGE_MERYCLE_ROUNDED_SQUARE_V1 */
+/* LIFEBRIDGE_MERYCLE_WHITE_LABEL_V1 */
+.st-key-merycle_quick_launcher .st-key-merycle_quick_toggle button,
+.st-key-merycle_quick_launcher .st-key-merycle_quick_toggle button *,
+.st-key-merycle_quick_launcher .st-key-merycle_quick_toggle button p,
+.st-key-merycle_quick_launcher .st-key-merycle_quick_toggle button span {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+.st-key-merycle_quick_toggle button:hover {
+    transform: translateY(-3px) scale(1.035) !important;
+    filter: brightness(1.06) saturate(1.08) !important;
+    box-shadow:
+        0 13px 32px rgba(20,63,46,.44),
+        0 4px 10px rgba(10,36,28,.32),
+        inset 0 1px 2px rgba(255,255,255,.48),
+        inset 0 -3px 7px rgba(8,35,25,.42) !important;
+}
+.st-key-merycle_quick_toggle button:active {
+    transform: scale(.96) !important;
+}
+.st-key-merycle_quick_toggle button:focus-visible {
+    outline: 3px solid rgba(116,158,132,.42) !important;
+    outline-offset: 4px !important;
+}
+@media (max-width: 640px) {
+    .st-key-merycle_quick_launcher {
+        right: 8px !important;
+        bottom: 8px !important;
+        width: fit-content !important;
+    }
+    .st-key-merycle_quick_panel {
+        width: calc(100vw - 16px) !important;
+    }
+}
+
+/* LIFEBRIDGE_MERYCLE_LIQUID_COMPOSER_V3 */
+
+/* Refined outer liquid-glass capsule */
+.st-key-merycle_quick_panel [data-testid="stForm"] {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    padding: 5px 9px 5px 12px !important;
+    margin-top: 8px !important;
+    border: 1px solid rgba(132, 143, 137, .48) !important;
+    border-radius: 999px !important;
+    background:
+        linear-gradient(145deg,
+            rgba(255,255,255,.91),
+            rgba(237,242,238,.80) 52%,
+            rgba(222,231,225,.76)) !important;
+    box-shadow:
+        0 7px 20px rgba(35,55,44,.10),
+        0 2px 5px rgba(35,55,44,.06),
+        inset 0 1.5px 2px rgba(255,255,255,.98),
+        inset 0 -1px 2px rgba(106,120,111,.12) !important;
+    backdrop-filter: blur(24px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+}
+
+/* Single horizontal composer row */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 0 !important;
+    min-height: 42px !important;
+    margin: 0 !important;
+}
+
+/* Input gets all available space */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="column"]:first-child {
+    flex: 1 1 0% !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+}
+
+/* Reserve room for the inset send button */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="column"]:last-child {
+    flex: 0 0 44px !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    padding: 0 !important;
+    position: relative !important;
+    left: -5px !important;
+}
+
+/* Remove every inner rectangular input surface */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-baseweb="input"],
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-baseweb="input"]:focus-within,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-baseweb="base-input"] {
+    height: 42px !important;
+    min-height: 42px !important;
+    border: 0 !important;
+    outline: 0 !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-baseweb="input"] > div {
+    border: 0 !important;
+    outline: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-baseweb="input"] input {
+    height: 42px !important;
+    padding: 0 8px !important;
+    border: 0 !important;
+    outline: 0 !important;
+    color: #263F30 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 13px !important;
+}
+
+/* Hide Streamlit's extra keyboard and character-count hint */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="InputInstructions"],
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stInputInstructions"] {
+    display: none !important;
+}
+
+/* Premium inset circular emerald send button */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stFormSubmitButton"] {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stFormSubmitButton"] button {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 39px !important;
+    min-width: 39px !important;
+    height: 39px !important;
+    min-height: 39px !important;
+    padding: 0 !important;
+    border: 1px solid rgba(255,255,255,.68) !important;
+    border-radius: 50% !important;
+    background:
+        radial-gradient(circle at 29% 17%, rgba(255,255,255,.30), transparent 49%),
+        linear-gradient(145deg, #789784 0%, #456F59 52%, #244A39 100%) !important;
+    color: #FFFFFF !important;
+    box-shadow:
+        0 4px 12px rgba(35,83,58,.29),
+        inset 0 1px 2px rgba(255,255,255,.46),
+        inset 0 -2px 4px rgba(15,48,32,.30) !important;
+    transition: transform .18s ease, box-shadow .18s ease !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stFormSubmitButton"] button:hover {
+    transform: translateY(-1px) !important;
+    box-shadow:
+        0 6px 15px rgba(35,83,58,.34),
+        inset 0 1px 2px rgba(255,255,255,.48) !important;
+}
+
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stFormSubmitButton"] button,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stFormSubmitButton"] button * {
+    color: #FFFFFF !important;
+    -webkit-text-fill-color: #FFFFFF !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .st-key-merycle_quick_panel [data-testid="stForm"] button {
+        transition: none !important;
+    }
+}
+
+
+
+/* LIFEBRIDGE_MERYCLE_INPUT_BORDER_OVERRIDE_V1 */
+
+/* Remove BaseWeb's inner input border and focus ring */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"],
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="base-input"],
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"]:focus-within,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="base-input"]:focus-within,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"] > div,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"] > div:focus-within,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"] > div > div {
+    border: 0 !important;
+    border-color: transparent !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+/* Remove decorative pseudo-element borders */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"]::before,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"]::after,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"] > div::before,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] [data-baseweb="input"] > div::after {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    content: none !important;
+}
+
+/* Keep the actual text field clean when focused */
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] input,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] input:focus,
+.st-key-merycle_quick_panel [data-testid="stForm"] [data-testid="stTextInput"] input:focus-visible {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+/* END LIFEBRIDGE_MERYCLE_INPUT_BORDER_OVERRIDE_V1 */
+/* END LIFEBRIDGE_MERYCLE_LIQUID_COMPOSER_V3 */
+
+
+/* LIFEBRIDGE_MERYCLE_ACTUAL_INPUT_BORDER_FIX_V1 */
+
+/* Target the real keyed form used by MeryCle */
+.st-key-merycle_quick_chat_form [data-baseweb="input"],
+.st-key-merycle_quick_chat_form [data-baseweb="input"]:focus-within,
+.st-key-merycle_quick_chat_form [data-baseweb="base-input"],
+.st-key-merycle_quick_chat_form [data-baseweb="base-input"]:focus-within,
+.st-key-merycle_quick_chat_form [data-baseweb="input"] > div,
+.st-key-merycle_quick_chat_form [data-baseweb="input"] > div:focus-within {
+    border: 0 !important;
+    border-width: 0 !important;
+    border-color: transparent !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+/* Remove any remaining border from the actual text field */
+.st-key-merycle_quick_chat_form input,
+.st-key-merycle_quick_chat_form input:focus,
+.st-key-merycle_quick_chat_form input:focus-visible {
+    border: 0 !important;
+    outline: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+
+/* END LIFEBRIDGE_MERYCLE_ACTUAL_INPUT_BORDER_FIX_V1 */
+
+
+/* LIFEBRIDGE_MERYCLE_FLIP_OPEN_ANIMATION_V1 */
+
+/* Give the launcher a 3D stage */
+.st-key-merycle_quick_launcher {
+    perspective: 900px !important;
+    perspective-origin: 100% 100% !important;
+}
+
+/* Roll the emerald square left as the panel appears */
+.st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
+.st-key-merycle_quick_toggle button {
+    transform-origin: 50% 50% !important;
+    backface-visibility: hidden !important;
+    animation: merycle-emerald-roll-in 680ms
+        cubic-bezier(.19, .82, .22, 1) both !important;
+}
+
+@keyframes merycle-emerald-roll-in {
+    0% {
+        transform: perspective(700px) translateX(0)
+            rotateY(0deg) rotateZ(0deg) scale(1);
+        filter: brightness(1);
+    }
+    38% {
+        transform: perspective(700px) translateX(-17px)
+            rotateY(-105deg) rotateZ(-9deg) scale(.88);
+        filter: brightness(1.14);
+    }
+    72% {
+        transform: perspective(700px) translateX(3px)
+            rotateY(12deg) rotateZ(2deg) scale(1.035);
+        filter: brightness(1.06);
+    }
+    100% {
+        transform: perspective(700px) translateX(0)
+            rotateY(0deg) rotateZ(0deg) scale(1);
+        filter: brightness(1);
+    }
+}
+
+/* Glass panel glides in just after the button starts rolling */
+.st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
+.st-key-merycle_quick_panel {
+    transform-origin: bottom right !important;
+    animation: merycle-glass-panel-enter 620ms
+        cubic-bezier(.18, .82, .22, 1) 110ms both !important;
+    will-change: transform, opacity, filter;
+}
+
+@keyframes merycle-glass-panel-enter {
+    0% {
+        opacity: 0;
+        transform: translate3d(22px, 16px, 0)
+            scale(.94) rotateX(-3deg);
+        filter: blur(5px);
+    }
+    65% {
+        opacity: 1;
+        transform: translate3d(-2px, -2px, 0)
+            scale(1.008) rotateX(0deg);
+        filter: blur(0);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0)
+            scale(1) rotateX(0deg);
+        filter: blur(0);
+    }
+}
+
+/* Respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    .st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
+    .st-key-merycle_quick_toggle button,
+    .st-key-merycle_quick_launcher:has(.st-key-merycle_quick_panel)
+    .st-key-merycle_quick_panel {
+        animation: none !important;
+        filter: none !important;
+        transform: none !important;
+    }
+}
+
+/* END LIFEBRIDGE_MERYCLE_FLIP_OPEN_ANIMATION_V1 */
+
+</style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.session_state.setdefault("merycle_quick_messages", [])
+st.session_state.setdefault("merycle_quick_open", False)
+
+@st.fragment
+def _render_merycle_quick_widget():
+    with st.container(key="merycle_quick_launcher"):
+        if st.session_state.merycle_quick_open:
+            with st.container(key="merycle_quick_panel"):
+                with st.container(key="merycle_quick_controls"):
+                    control_left, control_right = st.columns([1.65, 1])
+                    with control_left:
+                        if st.button(
+                            "Open Full MeryCle",
+                            key="merycle_quick_expand",
+                            use_container_width=True,
+                        ):
+                            set_page("Merycle Chatbot")
+                            st.rerun()
+                    with control_right:
+                        if st.button(
+                            "Clear Chat",
+                            key="merycle_quick_clear",
+                            use_container_width=True,
+                        ):
+                            st.session_state.merycle_quick_messages = []
+                            st.rerun(scope="fragment")
+
+                with st.container(height=250, key="merycle_quick_messages_view"):
+                    for message_index, quick_message in enumerate(
+                        st.session_state.merycle_quick_messages[-20:]
+                    ):
+                        message_role = quick_message["role"]
+                        message_key = f"merycle_quick_{message_role}_{message_index}"
+
+                        if message_role == "user":
+                            message_spacer, message_column = st.columns([1, 4])
+                        else:
+                            message_column, message_spacer = st.columns([4, 1])
+
+                        with message_column:
+                            with st.container(key=message_key):
+                                st.markdown(quick_message["content"])
+
+                with st.form("merycle_quick_chat_form", clear_on_submit=True):
+                    input_col, send_col = st.columns([1, 0.12])
+                    with input_col:
+                        quick_prompt = st.text_input(
+                            "Ask your question",
+                            placeholder="Message MeryCle...",
+                            max_chars=2000,
+                            label_visibility="collapsed",
+                        )
+                    with send_col:
+                        quick_send = st.form_submit_button("↑", use_container_width=True)
+
+                if quick_send and quick_prompt.strip():
+                    st.session_state.merycle_quick_messages.append(
+                        {"role": "user", "content": quick_prompt.strip()}
+                    )
+                    quick_conversation = "\n".join(
+                        f"{'Student' if item['role'] == 'user' else 'Merycle'}: {item['content']}"
+                        for item in st.session_state.merycle_quick_messages[-20:]
+                    )
+                    quick_ai_prompt = (
+                        "You are Merycle, a friendly, patient and knowledgeable student study assistant.\n\n"
+                        "Explain at Class 10 level by default; adapt to English, Hindi or Hinglish; explain reasoning step by step; "
+                        "show methods for maths and science; use short examples; ask one brief clarifying question if needed; "
+                        "never invent facts; keep answers organised.\n\n"
+                        f"Conversation:\n{quick_conversation}\n\nReply to the latest student message."
+                    )
+                    try:
+                        with st.spinner("Merycle is thinking..."):
+                            quick_answer = gemini_generate(quick_ai_prompt, temperature=0.4)
+                    except Exception as e:
+                        print("MERYCLE QUICK CHAT ERROR:", type(e).__name__, str(e), flush=True)
+                        quick_answer = "I'm unable to connect right now. Please check your internet connection and try again."
+                    st.session_state.merycle_quick_messages.append(
+                        {"role": "assistant", "content": quick_answer}
+                    )
+                    st.rerun(scope="fragment")
+
+        if st.button(
+            "Ask MeryCle",
+            key="merycle_quick_toggle",
+            use_container_width=False,
+        ):
+            st.session_state.merycle_quick_open = not st.session_state.merycle_quick_open
+            st.rerun(scope="fragment")
+
+
+_render_merycle_quick_widget()

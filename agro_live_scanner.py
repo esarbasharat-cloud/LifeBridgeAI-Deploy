@@ -138,31 +138,30 @@ class PlantFrameProcessor(VideoProcessorBase):
             return self._latest_frame, self._frame_id
 
 
-def render_live_scanner(gemini_generate):
-    st.subheader("Live Plant Scanner")
-    st.write(
-        "Keep a leaf in view. AgroBridge periodically inspects "
-        "the camera feed and updates its observations automatically."
-    )
+def render_live_scanner(gemini_generate, translate=None):
+    tr = translate or (lambda value: value)
+    st.subheader(tr("Live Plant Scanner"))
+    st.write(tr("Keep a leaf in view. AgroBridge periodically inspects the camera feed and updates its observations automatically."))
 
     crop = st.selectbox(
-        "Choose the crop",
+        tr("Choose the crop"),
         ["Auto-identify from image", "Tomato", "Potato", "Rice", "Wheat", "Cotton", "Maize", "Chilli", "Other"],
+        format_func=tr,
         key="agro_live_crop"
     )
 
     enable_scanner = st.checkbox(
-        "Enable Live Camera Scanning",
+        tr("Enable Live Camera Scanning"),
         value=False,
         key="agro_live_scanner_enabled"
     )
 
     if not enable_scanner:
-        st.info("The camera is off. Enable scanning when you are ready.")
+        st.info(tr("The camera is off. Enable scanning when you are ready."))
         return
 
     st.checkbox(
-        "Enable sound alerts",
+        tr("Enable sound alerts"),
         value=False,
         key="agro_live_sound_enabled"
     )
@@ -175,79 +174,79 @@ def render_live_scanner(gemini_generate):
         async_processing=True
     )
 
-    st.caption("Allow camera permission when your browser prompts you.")
+    st.caption(tr("Allow camera permission when your browser prompts you."))
 
     if not ctx.state.playing:
-        st.info("Start the camera to begin automatic plant observation.")
+        st.info(tr("Start the camera to begin automatic plant observation."))
         return
 
     @st.fragment(run_every="1s")
     def camera_diagnostics():
         diagnostic_processor = ctx.video_processor
         if diagnostic_processor is None:
-            st.caption("Camera diagnostics: waiting for processor...")
+            st.caption(tr("Camera diagnostics: waiting for processor..."))
         else:
             st.caption(
-                f"Incoming camera: {diagnostic_processor._resolution} | "
+                f"{tr('Incoming camera')}: {diagnostic_processor._resolution} | "
                 f"{diagnostic_processor._incoming_fps:.1f} FPS"
             )
 
     camera_diagnostics()
     processor_for_id = ctx.video_processor
-    if st.button("Identify Plant with Pl@ntNet", key="agro_plantnet_identify"):
+    if st.button(tr("Identify Plant with Pl@ntNet"), key="agro_plantnet_identify"):
         if processor_for_id is None:
-            st.warning("The camera processor is not ready yet.")
+            st.warning(tr("The camera processor is not ready yet."))
         else:
             captured_bytes, captured_id = processor_for_id.get_latest_frame()
             if not captured_bytes:
-                st.warning("Waiting for a clear camera frame. Try again in a moment.")
+                st.warning(tr("Waiting for a clear camera frame. Try again in a moment."))
             else:
                 try:
-                    with st.spinner("Identifying the plant with Pl@ntNet..."):
+                    with st.spinner(tr("Identifying the plant with Pl@ntNet...")):
                         matches = _identify_with_plantnet(captured_bytes)
                     st.session_state["agro_plantnet_result"] = {
                         "frame_id": captured_id,
                         "candidates": matches,
                     }
                 except Exception as exc:
-                    st.error(f"Plant identification unavailable: {exc}")
+                    st.error(f"{tr('Plant identification unavailable')}: {exc}")
 
     latest_result = st.session_state.get("agro_plantnet_result")
     if latest_result:
-        st.markdown("#### Latest Pl@ntNet plant matches")
+        st.markdown("#### " + tr("Latest Pl@ntNet plant matches"))
         st.caption(
-            f"Based on camera frame {latest_result.get('frame_id', 'unknown')}. "
-            "This is a tentative identification."
+            f"{tr('Based on camera frame')} {latest_result.get('frame_id', 'unknown')}. "
+            f"{tr('This is a tentative identification.')}"
         )
         matches = latest_result.get("candidates", [])
         if not matches:
-            st.info("Pl@ntNet did not return a plant match for this frame.")
+            st.info(tr("Pl@ntNet did not return a plant match for this frame."))
         else:
             for index, match in enumerate(matches, start=1):
-                common = ", ".join(match["common_names"]) or "No common name supplied"
+                common = ", ".join(match["common_names"]) or tr("No common name supplied")
                 st.write(
                     f"{index}. **{common}** — {match['scientific_name']} "
-                    f"({match['score']:.1%} similarity)"
+                    f"({match['score']:.1%} {tr("similarity")})"
                 )
             st.caption(
-                "Similarity scores are not guaranteed probabilities or confirmed identifications."
+                tr("Similarity scores are not guaranteed probabilities or confirmed identifications.")
             )
 
     @st.fragment(run_every="12s")
     def automatic_observation():
         processor = ctx.video_processor
         if processor is None:
-            st.info("Waiting for the camera feed...")
+            st.info(tr("Waiting for the camera feed..."))
             return
 
         frame_bytes, frame_id = processor.get_latest_frame()
         if not frame_bytes:
-            st.info("Waiting for the first camera frame...")
+            st.info(tr("Waiting for the first camera frame..."))
             return
 
         previous_id = st.session_state.get("agro_live_last_frame_id", -1)
         if frame_id == previous_id:
-            st.caption("Waiting for a fresh camera frame...")
+            st.caption(tr("Waiting for a fresh camera frame..."))
             return
 
         st.session_state.agro_live_last_frame_id = frame_id
@@ -296,7 +295,7 @@ If uncertain, use severity uncertain and do not trigger a disease warning.
 Use simple, concise language. Ensure the JSON is valid."""
 
         try:
-            with st.spinner("Observing the latest camera frame..."):
+            with st.spinner(tr("Observing the latest camera frame...")):
                 result = gemini_generate(
                     prompt,
                     temperature=0.2,
@@ -314,45 +313,45 @@ Use simple, concise language. Ensure the JSON is valid."""
             json_start = response_text.find("{")
             json_end = response_text.rfind("}")
             if json_start < 0 or json_end <= json_start:
-                raise ValueError("The AI response did not contain valid JSON.")
+                raise ValueError(tr("The AI response did not contain valid JSON."))
 
             observation = json.loads(response_text[json_start:json_end + 1])
             if not isinstance(observation, dict):
-                raise ValueError("Unexpected AI response format.")
+                raise ValueError(tr("Unexpected AI response format."))
 
             severity = str(observation.get("severity", "uncertain")).lower()
             if severity not in {"healthy", "caution", "high_concern", "uncertain"}:
                 severity = "uncertain"
 
-            st.markdown("#### Latest plant observation")
+            st.markdown("#### " + tr("Latest plant observation"))
             st.markdown(
-                f"**Plant identification:** "
-                f"{observation.get('plant_identification', 'Uncertain')}"
+                f"**{tr('Plant identification')}:** "
+                f"{observation.get('plant_identification', tr('Uncertain'))}"
             )
             st.markdown(
-                f"**Visible observations:** "
-                f"{observation.get('visible_observations', 'Not provided')}"
+                f"**{tr('Visible observations')}:** "
+                f"{observation.get('visible_observations', tr('Not provided'))}"
             )
 
             if severity == "healthy":
-                st.success("No obvious warning signs detected in this frame.")
+                st.success(tr("No obvious warning signs detected in this frame."))
             elif severity == "caution":
-                st.warning("CAUTION — Visible symptoms need monitoring.")
+                st.warning(tr("CAUTION — Visible symptoms need monitoring."))
             elif severity == "high_concern":
-                st.error("HIGH CONCERN — Prompt expert inspection is recommended.")
+                st.error(tr("HIGH CONCERN — Prompt expert inspection is recommended."))
             else:
-                st.info("UNCERTAIN — The image does not provide enough evidence for a reliable warning.")
+                st.info(tr("UNCERTAIN — The image does not provide enough evidence for a reliable warning."))
 
             if observation.get("alert_reason"):
-                st.markdown(f"**Warning reason:** {observation['alert_reason']}")
+                st.markdown(f"**{tr('Warning reason')}:** {observation['alert_reason']}")
 
             st.markdown(
-                f"**Possible causes:** "
-                f"{observation.get('possible_causes', 'Not established')}"
+                f"**{tr('Possible causes')}:** "
+                f"{observation.get('possible_causes', tr('Not established'))}"
             )
             st.markdown(
-                f"**Safe next steps:** "
-                f"{observation.get('safe_next_steps', 'Inspect the plant again in clear lighting.')}"
+                f"**{tr('Safe next steps')}:** "
+                f"{observation.get('safe_next_steps', tr('Inspect the plant again in clear lighting.'))}"
             )
 
             sound_enabled = st.session_state.get("agro_live_sound_enabled", False)
@@ -370,7 +369,7 @@ Use simple, concise language. Ensure the JSON is valid."""
                 )
 
                 if signature != previous_signature or now - previous_time >= 180:
-                    st.markdown("**<span style='color:#B45309'>Audible warning generated</span>**", unsafe_allow_html=True)
+                    st.markdown(f"**<span style='color:#B45309'>{tr('Audible warning generated')}</span>**", unsafe_allow_html=True)
                     st.audio(
                         _ALERT_AUDIO,
                         format="audio/wav",
@@ -380,12 +379,11 @@ Use simple, concise language. Ensure the JSON is valid."""
                     st.session_state.agro_live_last_alert_time = now
 
             st.caption(
-                "AI-assisted visual observation, not a confirmed diagnosis. "
-                "Frames are sampled periodically, not analysed continuously."
+                tr("AI-assisted visual observation, not a confirmed diagnosis. Frames are sampled periodically, not analysed continuously.")
             )
 
         except Exception as exc:
-            st.error(f"Live observation failed: {exc}")
-            st.info("No automatic disease alert was triggered because the observation could not be reliably classified.")
+            st.error(f"{tr('Live observation failed')}: {exc}")
+            st.info(tr("No automatic disease alert was triggered because the observation could not be reliably classified."))
 
     automatic_observation()
